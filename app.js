@@ -1,21 +1,4 @@
 /**
-
-});
-        // 0. Sync Reset Timestamp - Safe Realtime in-memory check (no infinite reload)
-        let lastKnownResetTime = null;
-        db.ref('wms_data/reset_timestamp').on('value', (snapshot) => {
-            const cloudResetTime = snapshot.val();
-            if (cloudResetTime) {
-                if (lastKnownResetTime === null) {
-                    lastKnownResetTime = cloudResetTime;
-                } else if (cloudResetTime > lastKnownResetTime) {
-                    lastKnownResetTime = cloudResetTime;
-                    console.log('Factory reset signal received from cloud.');
-                    scheduleSyncUIRender();
-                }
-            }
-        });
-/**
  * Warehouse Activity Portal - Application JavaScript (app.js)
  * Basic structure controls (clock, sidebar, navigation, theme toggle)
  */
@@ -293,7 +276,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (isFirebaseConnected && db) {
-        // 0. Sync Reset Timestamp to clear local storage on Factory Reset
+        // 0. Sync Reset Timestamp - Safe Realtime in-memory check (no infinite reload)
+        let lastKnownResetTime = null;
+        db.ref('wms_data/reset_timestamp').on('value', (snapshot) => {
+            const cloudResetTime = snapshot.val();
+            if (cloudResetTime) {
+                if (lastKnownResetTime === null) {
+                    lastKnownResetTime = cloudResetTime;
+                } else if (cloudResetTime > lastKnownResetTime) {
+                    lastKnownResetTime = cloudResetTime;
+                    console.log('Factory reset signal received from cloud.');
+                    scheduleSyncUIRender();
+                }
+            }
+        });
 
         // 1. Sync Active Inbound Session (High Frequency, Small Size)
         db.ref('wms_data/active_inbound_session').on('value', (snapshot) => {
@@ -2146,6 +2142,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const items = log.items || [{ name: log.item || 'Product', expectedQty: log.expected }];
         const serials = log.serials || [];
 
+        // SheetJS rejects two worksheets with the same (case-insensitive) tab name.
+        // Names are truncated to 30 chars below, so long product names collide easily.
+        const usedSheetNames = new Set();
+
         items.forEach(item => {
             // Filter serials matching this item name
             const itemSerials = serials.filter(s => s.itemName === item.name);
@@ -2191,22 +2191,35 @@ document.addEventListener('DOMContentLoaded', () => {
             const ws = XLSX.utils.json_to_sheet(sheetRows);
 
             // Clean sheet name (SheetJS limits sheet tab names to max 31 characters)
-            let sheetName = item.name.replace(/[\\\/\?\*\[\]\:]/g, "").substring(0, 30);
-            if (!sheetName.trim()) {
-                sheetName = "Scanned Serials";
+            let baseSheetName = String(item.name || item.item || 'Product').replace(/[\\\/\?\*\[\]\:]/g, "").substring(0, 25).trim();
+            if (!baseSheetName) {
+                baseSheetName = "Scanned Serials";
             }
+
+            let sheetName = baseSheetName;
+            let sheetCounter = 1;
+            while (usedSheetNames.has(sheetName.toLowerCase())) {
+                const suffix = `_${sheetCounter++}`;
+                sheetName = baseSheetName.substring(0, 31 - suffix.length) + suffix;
+            }
+            usedSheetNames.add(sheetName.toLowerCase());
 
             XLSX.utils.book_append_sheet(wb, ws, sheetName);
         });
 
         // Generate download filename based on vehicle and timestamp
-        const safeVehicle = (log.vehicle || 'Not_Specified').replace(/[^a-zA-Z0-9]/g, '_');
-        const safeTime = log.timestamp.replace(/\:/g, '-');
+        const safeVehicle = String(log.vehicle || 'Not_Specified').replace(/[^a-zA-Z0-9]/g, '_');
+        const safeTime = String(log.timestamp || 'No_Time').replace(/\:/g, '-');
         const filename = `Inbound_Report_${safeVehicle}_${safeTime}`.toUpperCase() + ".xlsx";
 
         // Write file and trigger save prompt in browser
-        XLSX.writeFile(wb, filename);
-        console.log(`Excel file "${filename}" downloaded successfully with ${items.length} product sheets.`);
+        try {
+            XLSX.writeFile(wb, filename);
+            console.log(`Excel file "${filename}" downloaded successfully with ${items.length} product sheets.`);
+        } catch (excelErr) {
+            console.error("Inbound Excel download failed:", excelErr);
+            alert('Excel download failed: ' + (excelErr && excelErr.message ? excelErr.message : excelErr));
+        }
     }
 
     function deleteInboundSessionFromHistory(logId) {
