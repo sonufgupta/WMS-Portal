@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Firebase App Check (reCAPTCHA v3) ---
     // Paste the reCAPTCHA v3 SITE KEY here (starts with "6L..."). Keep it empty to disable App Check.
     // The SECRET key is never put in this file - it goes only in Firebase Console > App Check.
-    const APP_CHECK_RECAPTCHA_SITE_KEY = "";
+    const APP_CHECK_RECAPTCHA_SITE_KEY = "6LenfkluAAAAAHUb-WFf909ngGK4UjSgHqD5EgJd";
 
     let isFirebaseConnected = false;
     let db = null;
