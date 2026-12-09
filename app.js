@@ -1654,6 +1654,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         const derivedName = item.name.replace(oldChar, newChar);
                         return derivedName;
                     }
+                    // Sirf ek character ka farak (jaise D vs K) aur naam me wo character nahi hai:
+                    // ye WAHI product hai — naya product na banao.
+                    return item.name;
                 }
             }
         }
@@ -1662,18 +1665,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function sanitizeSessionItems(session) {
         if (!session || !session.items || session.items.length === 0 || !session.serials) return;
-
-        session.items.forEach(item => {
-            if (!item.allowedPatterns || item.allowedPatterns.length <= 1) return;
-            const itemSerials = session.serials.filter(s => s.itemName === item.name);
-            if (itemSerials.length > 0) {
-                const firstSerial = itemSerials[0].serial;
-                const primaryPattern = extractAlphabetPattern(firstSerial);
-                item.allowedPatterns = [{ pattern: primaryPattern, length: firstSerial.length }];
-                item.skuAlphabetPattern = primaryPattern;
-                item.lockedLength = firstSerial.length;
-            }
-        });
 
         const serialsToReassign = [];
         session.items.forEach(item => {
@@ -1692,6 +1683,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         serialsToReassign.forEach(({ serialObj, derivedName }) => {
             let target = session.items.find(i => i.name === derivedName);
+            if (target) {
+                // Isi product ka naya pattern (+SKU) yaad rakho, taaki agli baar seedha match ho
+                const pat = extractAlphabetPattern(serialObj.serial);
+                const len = serialObj.serial.length;
+                if (!target.allowedPatterns) target.allowedPatterns = [];
+                const alreadyKnown = target.allowedPatterns.some(c =>
+                    c && c.length === len && c.pattern && matchesAlphabetPattern(serialObj.serial, c.pattern));
+                if (!alreadyKnown) {
+                    target.allowedPatterns.push({ pattern: pat, length: len });
+                }
+            }
             if (!target) {
                 const pat = extractAlphabetPattern(serialObj.serial);
                 target = {
