@@ -5897,13 +5897,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (todayOutboundWeightEl) todayOutboundWeightEl.textContent = `${todayWeightSum.toFixed(3)} kg`;
     }
 
-    function downloadOutboundLogExcel(log) {
-        try {
-            if (!window.XLSX) {
-                alert('Excel library not loaded.');
-                return;
-            }
-            const wb = XLSX.utils.book_new();
+    function buildOutboundWorkbook(log) {
+        const wb = XLSX.utils.book_new();
             const items = log.items || [];
             const serials = log.serials || [];
 
@@ -5973,11 +5968,28 @@ document.addEventListener('DOMContentLoaded', () => {
             const fileTime = now.toLocaleTimeString('en-US', { hour12: false }).replace(/:/g, '-');
 
             const filename = `${safeShop}_${safeId}_${fileDate}_${fileTime}`.toUpperCase() + ".xlsx";
-            XLSX.writeFile(wb, filename);
+        return { wb: wb, filename: filename };
+    }
+
+    function downloadOutboundLogExcel(log) {
+        try {
+            if (!window.XLSX) {
+                alert('Excel library not loaded.');
+                return;
+            }
+            const built = buildOutboundWorkbook(log);
+            XLSX.writeFile(built.wb, built.filename);
         } catch (excelErr) {
             console.error("Excel download failed but operation was saved:", excelErr);
             alert("Excel export encountered an error, but log details have been saved successfully.");
         }
+    }
+
+    // Same workbook as base64, for email attachment
+    function buildOutboundWorkbookBase64(log) {
+        const built = buildOutboundWorkbook(log);
+        const base64 = XLSX.write(built.wb, { bookType: 'xlsx', type: 'base64' });
+        return { base64: base64, filename: built.filename };
     }
 
     // --- Outbound Progress UI and Live Count Calculators ---
@@ -10476,6 +10488,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+    // Purane dispatch mail jaisa HTML body
+    function buildDispatchEmailHtml(logObj) {
+        const rows = [
+            ['Shop / Vendor', logObj.shopName || '-'],
+            ['Invoice / SO No.', logObj.invoiceNo || logObj.id || '-'],
+            ['PIN Code', logObj.pincode || '-'],
+            ['Address', logObj.address || '-'],
+            ['ODA Status', logObj.odaStatus || '-'],
+            ['Courier Recommendation', logObj.courierRecommendation || '-'],
+            ['Dispatch ID', logObj.id || '-']
+        ];
+        const items = Array.isArray(logObj.items) ? logObj.items : [];
+        const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
+
+        let html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">';
+        html += '<p style="margin:0 0 14px;font-weight:700;">WMS Outbound Dispatch Details</p>';
+        rows.forEach(function (r) {
+            html += '<div style="margin:0 0 6px;"><b>' + r[0] + ':</b> ' + String(r[1]) + '</div>';
+        });
+        if (items.length) {
+            html += '<p style="margin:16px 0 6px;font-weight:700;">Items</p><ul style="margin:0;padding-left:18px;">';
+            items.forEach(function (it) {
+                const qty = it.quantity || it.qty || 1;
+                html += '<li>' + (it.name || it.item || 'Item') + ' &times; ' + qty + '</li>';
+            });
+            html += '</ul>';
+        }
+        html += '<p style="margin:16px 0 6px;"><b>Total serials:</b> ' + serials.length + '</p>';
+        html += '<p style="margin:16px 0 0;">The outbound Excel report is attached.</p>';
+        html += '</div>';
+        return html;
+    }
+
     // ------------------------------------------------------------------
     // FREE DISPATCH EMAIL (EmailJS) — Cloud Functions/Blaze ki zaroorat nahi.
     // EmailJS ka free plan: 200 emails/month. Config Firebase ke
@@ -10495,7 +10540,43 @@ document.addEventListener('DOMContentLoaded', () => {
         const serviceId = (config.emailjsServiceId || '').trim();
         const templateId = (config.emailjsTemplateId || '').trim();
         const publicKey = (config.emailjsPublicKey || '').trim();
+        const appsScriptUrl = (config.appsScriptUrl || '').trim();
         const canSendDirect = Boolean(serviceId && templateId && publicKey && config.to && window.emailjs);
+
+        // 1) Apps Script (attachment ke saath, bilkul purane mail jaisa) - FREE
+        if (appsScriptUrl && config.to) {
+            try {
+                const built = buildOutboundWorkbookBase64(logObj);
+                const payload = {
+                    to: config.to || '',
+                    cc: config.cc || '',
+                    subject: 'Outbound Dispatch: ' + (logObj.shopName || '') + ' - ' + (logObj.invoiceNo || logObj.id || ''),
+                    html: buildDispatchEmailHtml(logObj),
+                    filename: built.filename,
+                    fileBase64: built.base64
+                };
+                // no-cors: Apps Script CORS preflight handle nahi karta, par request pahunch jati hai
+                await fetch(appsScriptUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                console.log('Dispatch email bheja gaya (Apps Script):', payload.subject);
+                if (isFirebaseConnected && db) {
+                    db.ref('wms_data/dispatch_email_history').push({
+                        status: 'sent', provider: 'apps_script', sentAt: Date.now(),
+                        dispatchId: logObj.id, invoiceNo: logObj.invoiceNo || '', to: config.to || ''
+                    }).catch(() => {});
+                }
+                return;
+            } catch (scriptErr) {
+                console.error('Apps Script email failed:', scriptErr);
+                alert('Email nahi gaya (Apps Script error). Excel download ho gaya hai.\n\n' +
+                    (scriptErr && scriptErr.message ? scriptErr.message : scriptErr));
+                return;
+            }
+        }
 
         // EmailJS set nahi hai to purana cloud queue (Blaze) use hoga
         if (!canSendDirect) {
@@ -10582,6 +10663,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (sId) sId.value = config.emailjsServiceId || '';
                         if (tId) tId.value = config.emailjsTemplateId || '';
                         if (pKey) pKey.value = config.emailjsPublicKey || '';
+                        const aUrl = document.getElementById('cloudEmailAppsScriptUrl');
+                        if (aUrl) aUrl.value = config.appsScriptUrl || '';
                     })
                     .catch(err => {
                         console.error('Email config load failed:', err);
@@ -10622,6 +10705,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const sIdEl = document.getElementById('cloudEmailServiceId');
                 const tIdEl = document.getElementById('cloudEmailTemplateId');
                 const pKeyEl = document.getElementById('cloudEmailPublicKey');
+                const aUrlEl = document.getElementById('cloudEmailAppsScriptUrl');
+                const appsScriptUrl = (aUrlEl && aUrlEl.value || '').trim();
                 const emailjsServiceId = (sIdEl && sIdEl.value || '').trim();
                 const emailjsTemplateId = (tIdEl && tIdEl.value || '').trim();
                 const emailjsPublicKey = (pKeyEl && pKeyEl.value || '').trim();
@@ -10634,11 +10719,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     emailjsServiceId: emailjsServiceId,
                     emailjsTemplateId: emailjsTemplateId,
                     emailjsPublicKey: emailjsPublicKey,
+                    appsScriptUrl: appsScriptUrl,
                     updatedAt: Date.now()
                 });
-                cloudEmailStatus.textContent = emailjsServiceId && emailjsTemplateId && emailjsPublicKey
-                    ? 'Saved. Free EmailJS bhejne ke liye ready hai (200 emails/month).'
-                    : 'Saved. EmailJS fields khaali hain, to cloud queue (Blaze) use hoga.';
+                if (appsScriptUrl) {
+                    cloudEmailStatus.textContent = 'Saved. Attachment ke saath email Apps Script se jayega (free).';
+                } else if (emailjsServiceId && emailjsTemplateId && emailjsPublicKey) {
+                    cloudEmailStatus.textContent = 'Saved. EmailJS ready hai, par usme attachment nahi jayega (free plan limit).';
+                } else {
+                    cloudEmailStatus.textContent = 'Saved. Apps Script URL daaliye, warna cloud queue (Blaze) use hoga.';
+                }
             } catch (err) {
                 console.error('Email config save failed:', err);
                 cloudEmailStatus.textContent =
