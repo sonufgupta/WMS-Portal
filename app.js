@@ -1663,6 +1663,41 @@ document.addEventListener('DOMContentLoaded', () => {
         return null;
     }
 
+    // Jab kisi item me naya SKU pattern add hota hai, to doosre item me pade
+    // serials (jo is pattern se match karte hain) usi item me le aao.
+    function mergeSerialsIntoItem(targetItem) {
+        if (!targetItem || !activeSession || !Array.isArray(activeSession.serials)) return 0;
+        const patterns = Array.isArray(targetItem.allowedPatterns) ? targetItem.allowedPatterns : [];
+        if (!patterns.length) return 0;
+
+        let moved = 0;
+        activeSession.serials.forEach(s => {
+            if (!s || !s.serial) return;
+            if (s.itemName === targetItem.name) return;
+            const matches = patterns.some(cfg => cfg && cfg.pattern &&
+                cfg.length === s.serial.length && matchesAlphabetPattern(s.serial, cfg.pattern));
+            if (matches) {
+                s.itemName = targetItem.name;
+                moved++;
+            }
+        });
+
+        if (moved > 0) {
+            // Jo items khaali reh gaye (auto-bane "New Product"), unhe hata do
+            activeSession.items = activeSession.items.filter(item => {
+                if (!item || item.name === targetItem.name) return true;
+                const stillHas = activeSession.serials.some(s => s.itemName === item.name);
+                if (stillHas) return true;
+                const isAuto = !item.expectedQty || item.expectedQty === 0;
+                return !isAuto;
+            });
+            updateSessionProgress();
+            saveActiveSession();
+            if (typeof renderBoxCards === 'function') renderBoxCards();
+        }
+        return moved;
+    }
+
     function sanitizeSessionItems(session) {
         if (!session || !session.items || session.items.length === 0 || !session.serials) return;
 
@@ -3321,6 +3356,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                                         // Jo serials pehle galat product me chale gaye the,
                                         // unhe isi item me wapas le aao
+                                        mergeSerialsIntoItem(item);
                                         if (activeSession) {
                                             sanitizeSessionItems(activeSession);
                                         }
@@ -4257,6 +4293,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             targetItem.lockedLength = lastRejectedSerial.length;
                             console.log(`Approved inbound SKU pattern format:`, newConfig);
                         }
+                        mergeSerialsIntoItem(targetItem);
                         if (activeSession) {
                             sanitizeSessionItems(activeSession);
                             saveActiveSession();
