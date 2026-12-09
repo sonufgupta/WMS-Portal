@@ -1968,7 +1968,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (warningExtraRow && warningExtraLabel && warningExtraSerial) {
             if (extraVal) {
                 warningExtraRow.style.display = 'flex';
-                warningExtraLabel.textContent = 'SCANNED BARCODE:';
+                warningExtraLabel.textContent = 'DETECTED SERIAL:';
                 warningExtraSerial.textContent = extraVal;
             } else {
                 warningExtraRow.style.display = 'none';
