@@ -997,54 +997,98 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Administrative Workspace Factory Reset Handler
+    // ---------------------------------------------------------------------
+    // Administrative Factory Reset -> COMPLETE CLEAN SLATE (v2)
+    // Deletes EVERYTHING under wms_data: item names, serial numbers (inbound
+    // + outbound), stock, weights, damage, ODA, deleted serials, email queue
+    // & history, email config, sessions, speak events and other devices.
+    // Only the device running the reset stays approved, so nobody is locked out.
+    // ---------------------------------------------------------------------
+    const WMS_CLEAN_SLATE_NODES = [
+        'inbound_history', 'outbound_history', 'inbound_items', 'wos_items',
+        'product_weights', 'deleted_serials', 'damage_records', 'oda_records',
+        'active_inbound_session', 'active_outbound_session',
+        'dispatch_email_queue', 'dispatch_email_history', 'email_config',
+        'devices', 'speak_event'
+    ];
+
+    function clearAllLocalWmsData() {
+        try {
+            [
+                'wms_inbound_history', 'wms_outbound_history', 'wms_product_weights',
+                'wms_inbound_items', 'wms_wos_items', 'wms_active_inbound_session',
+                'wms_active_outbound_session', 'wms_deleted_serials', 'wms_damage_records',
+                'wms_oda_records', 'wms_email_config', 'wms_dispatch_email_queue',
+                'wms_dispatch_email_history', 'wms_reset_timestamp'
+            ].forEach(k => localStorage.removeItem(k));
+            localStorage.clear();
+        } catch (e) { console.warn('Local clean failed:', e); }
+        // Drop every in-memory cache so the UI never shows stale items/serials
+        cachedInboundHistory = null;
+        cachedOutboundHistory = null;
+        cachedProductWeights = null;
+        weightResolutionCache = null;
+        cachedProductStockMap = null;
+        cachedDamageRecords = null;
+        skuPrefixCache = null;
+        skuPrefixCacheSource = null;
+        inboundSerialLogMap = null;
+        outboundSerialLogMap = null;
+        damageSerialsFastSet = null;
+        deletedSerialsFastMap = null;
+    }
+
+    function wipeAllCloudData(resetTime) {
+        const payload = { reset_timestamp: resetTime };
+        // keep this device approved after the wipe (otherwise access lock triggers)
+        payload.devices = {};
+        payload.devices[deviceId] = {
+            id: deviceId,
+            status: 'approved',
+            requestedAt: new Date().toLocaleString(),
+            approvedAt: new Date().toLocaleString(),
+            userAgent: navigator.userAgent
+        };
+        // .set() replaces the whole node, so every old child is gone for good
+        return db.ref('wms_data').set(payload);
+    }
+
     const btnAdminResetPortal = document.getElementById('btnAdminResetPortal');
     if (btnAdminResetPortal) {
         btnAdminResetPortal.addEventListener('click', () => {
-            const pwd = prompt("Enter administrator password to factory reset and clear all workspace data:");
-            if (pwd === '1998') {
-                if (confirm("Are you absolutely sure? This will delete all completed Inbound history, Outbound history, product weights, items configs, and active sessions. This action CANNOT be undone!")) {
-                    localStorage.removeItem('wms_inbound_history');
-                    localStorage.removeItem('wms_outbound_history');
-                    localStorage.removeItem('wms_product_weights');
-                    localStorage.removeItem('wms_inbound_items');
-                    localStorage.removeItem('wms_wos_items');
-                    localStorage.removeItem('wms_active_inbound_session');
-                    localStorage.removeItem('wms_active_outbound_session');
-                    localStorage.removeItem('wms_deleted_serials');
-                    localStorage.clear(); // Complete browser clear fallback
+            const pwd = prompt("Factory Reset - enter administrator password:");
+            if (pwd === null) return;
+            if (pwd !== '1998') { alert("Incorrect password! Reset authorization denied."); return; }
 
-                    const resetTime = Date.now();
-                    localStorage.setItem('wms_reset_timestamp', resetTime.toString());
+            const ok = confirm(
+                "COMPLETE CLEAN SLATE - this deletes permanently:\n\n" +
+                "1. All item names / products\n" +
+                "2. All serial numbers (inbound + outbound)\n" +
+                "3. Stock, weights, boxes, deleted serials\n" +
+                "4. Damage register + ODA register\n" +
+                "5. MIS / inbound / outbound history\n" +
+                "6. Email queue, history + email config\n" +
+                "7. Active sessions + other approved devices\n\n" +
+                "This CANNOT be undone. Continue?"
+            );
+            if (!ok) return;
 
-                    if (isFirebaseConnected && db) {
-                        const resetPayload = {
-                            active_inbound_session: null,
-                            active_outbound_session: null,
-                            inbound_history: null,
-                            outbound_history: null,
-                            product_weights: null,
-                            wos_items: null,
-                            inbound_items: null,
-                            deleted_serials: null,
-                            reset_timestamp: resetTime
-                        };
+            const resetTime = Date.now();
+            clearAllLocalWmsData();
 
-                        db.ref('wms_data').update(resetPayload).then(() => {
-                            alert("Workspace reset successful! Reloading page...");
-                            window.location.reload();
-                        }).catch(err => {
-                            console.error("Firebase reset error:", err);
-                            alert("Firebase reset failed, but local storage was cleared. Reloading page...");
-                            window.location.reload();
-                        });
-                    } else {
-                        alert("Workspace reset successful! Reloading page...");
-                        window.location.reload();
-                    }
-                }
-            } else if (pwd !== null) {
-                alert("Incorrect password! Reset authorization denied.");
+            if (isFirebaseConnected && db) {
+                wipeAllCloudData(resetTime).then(() => {
+                    alert("Clean slate done. All old items and serial numbers are deleted. Reloading...");
+                    window.location.reload();
+                }).catch(err => {
+                    console.error("Clean slate error:", err);
+                    alert("Cloud reset failed: " + (err && err.message ? err.message : err) +
+                          "\nLocal data was cleared. Reloading...");
+                    window.location.reload();
+                });
+            } else {
+                alert("Cloud not connected, so only local data was cleared. Reloading...");
+                window.location.reload();
             }
         });
     }
