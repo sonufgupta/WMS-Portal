@@ -2215,7 +2215,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     return `
                         <div style="display: flex; align-items: flex-start; gap: 6px; font-size: 0.82rem; color: var(--text-primary); font-weight: 600; line-height: 1.35; word-break: break-word;">
-                            <span style="color: #f43f5e; font-size: 0.7rem; margin-top: 3px; flex-shrink: 0;">●</span>
+                            <span style="color: var(--accent-rose); font-size: 0.7rem; margin-top: 3px; flex-shrink: 0;">●</span>
                             <button type="button" class="btn-item-weight-trigger" data-log-id="${row.id}" data-item-name="${escapeHtmlAttr(item.name)}" style="${badgeStyle} padding: 3px 7px; border-radius: var(--radius-sm); font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; border-style: solid; text-align: left; white-space: normal; word-break: break-word;">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 10px; height: 10px; stroke-width: 2.5; flex-shrink: 0;">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1M12 20v1M4 12H3m18 0h-1M6.343 6.343l.707.707M16.95 16.95l.707.707M6.343 17.657l-.707-.707m11.314-11.314l-.707.707M12 7a5 5 0 100 10 5 5 0 000-10z" />
@@ -2245,18 +2245,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.innerHTML = `
                     <!-- 1. Top Header: Vehicle No. + Distinct PCs Badge -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; width: 100%;">
-                        <h4 style="font-size: 1.05rem; font-weight: 800; color: #ffffff; margin: 0; line-height: 1.3; flex: 1; word-break: break-word; letter-spacing: 0.01em;">Vehicle: ${vehicleText}</h4>
-                        <span style="font-size: 0.82rem; font-weight: 800; color: #10b981; font-family: var(--font-mono); white-space: nowrap; flex-shrink: 0; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 6px; text-transform: uppercase;">${row.count} PCs</span>
+                        <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--text-primary); margin: 0; line-height: 1.3; flex: 1; word-break: break-word; letter-spacing: 0.01em;">Vehicle: ${vehicleText}</h4>
+                        <span style="font-size: 0.82rem; font-weight: 800; color: var(--accent-emerald); font-family: var(--font-mono); white-space: nowrap; flex-shrink: 0; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 6px; text-transform: uppercase;">${row.count} PCs</span>
                     </div>
 
                     <!-- 2. Sub-header Row: Full Date + Time • INBOUND Badge -->
                     <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 4px; font-size: 0.82rem;">
-                        <span style="color: #8a8f9e; font-weight: 500;">${fullDateTimeDisplay}</span>
-                        <span style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.35); padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;">INBOUND</span>
+                        <span style="color: var(--text-muted); font-weight: 500;">${fullDateTimeDisplay}</span>
+                        <span style="background: rgba(59, 130, 246, 0.15); color: var(--accent-blue); border: 1px solid rgba(59, 130, 246, 0.35); padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;">INBOUND</span>
                     </div>
 
                     <!-- 3. Full Inner Product Box -->
-                    <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; margin-top: 4px;">
+                    <div style="background: var(--bg-soft); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; margin-top: 4px;">
                         <div style="display: flex; flex-direction: column; gap: 6px; width: 100%;">
                             ${mobileItemsHtml}
                         </div>
@@ -2264,20 +2264,20 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="border-top: 1px dashed var(--border-color); margin: 2px 0;"></div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;">
-                            <span style="color: #8a8f9e; font-weight: 500;">Total Boxes:</span>
-                            <span style="color: #10b981; font-weight: 800; font-family: var(--font-mono); font-size: 0.95rem;">${finalBoxCount} Boxes</span>
+                            <span style="color: var(--text-muted); font-weight: 500;">Total Boxes:</span>
+                            <span style="color: var(--accent-emerald); font-weight: 800; font-family: var(--font-mono); font-size: 0.95rem;">${finalBoxCount} Boxes</span>
                         </div>
                     </div>
 
                     <!-- 4. Action Buttons Row (Excel, Delete - Always Positioned at Very Bottom) -->
                     <div style="display: flex; gap: 8px; width: 100%; margin-top: auto; padding-top: 12px;">
-                        <button type="button" class="btn-download-excel" data-id="${row.id}" style="flex: 1; background: rgba(16, 185, 129, 0.08); border: 1px solid #10b981; color: #10b981; padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
+                        <button type="button" class="btn-download-excel" data-id="${row.id}" style="flex: 1; background: rgba(16, 185, 129, 0.08); border: 1px solid #10b981; color: var(--accent-emerald); padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                             </svg>
                             <span>Excel</span>
                         </button>
-                        <button type="button" class="btn-delete-inbound-log" data-id="${row.id}" style="flex: 1; background: rgba(244, 63, 94, 0.08); border: 1px solid #f43f5e; color: #f43f5e; padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
+                        <button type="button" class="btn-delete-inbound-log" data-id="${row.id}" style="flex: 1; background: rgba(244, 63, 94, 0.08); border: 1px solid #f43f5e; color: var(--accent-rose); padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                             </svg>
@@ -3883,7 +3883,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const boxCountVal = uniqueBoxes.size;
 
                 const newLogId = Date.now().toString();
-                historyData.unshift({
+                const inboundLogObj = {
                     id: newLogId,
                     timestamp: timeStr,
                     eventAt: now.getTime(),
@@ -3895,13 +3895,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     items: activeSession.items,
                     serials: activeSession.serials,
                     weights: {}
-                });
+                };
+                historyData.unshift(inboundLogObj);
                 saveHistory(historyData);
                 currentEndingSessionLogId = newLogId;
 
                 // Define callback to complete the session closure after weight configuration
                 const itemsToConfigure = activeSession.items.map(i => i.name).filter(Boolean);
                 window.completeEndInboundSession = function() {
+                    // Inbound mail (details + Excel attachment) - Mumbai branch recipients
+                    sendInboundEmailFree(inboundLogObj);
+
                     // Reset dashboard inactive state
                     inboundActiveState.style.display = 'none';
                     inboundInactiveState.style.display = 'block';
@@ -5779,7 +5783,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const count = (serialsByItemMap.get(i.name) || []).length;
                     return `
                         <div style="display: flex; align-items: flex-start; gap: 6px; font-size: 0.82rem; color: var(--text-primary); font-weight: 600; line-height: 1.35; word-break: break-word;">
-                            <span style="color: #f43f5e; font-size: 0.7rem; margin-top: 3px; flex-shrink: 0;">●</span>
+                            <span style="color: var(--accent-rose); font-size: 0.7rem; margin-top: 3px; flex-shrink: 0;">●</span>
                             <span>${i.name} (${count} pcs)</span>
                         </div>
                     `;
@@ -5818,22 +5822,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.innerHTML = `
                     <!-- 1. Top Header: Full Shop Name (No Truncation) + Distinct 24 PCs Badge -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; width: 100%;">
-                        <h4 style="font-size: 1.05rem; font-weight: 800; color: #ffffff; margin: 0; line-height: 1.3; flex: 1; word-break: break-word; letter-spacing: 0.01em;">${row.shopName}</h4>
-                        <span style="font-size: 0.82rem; font-weight: 800; color: #10b981; font-family: var(--font-mono); white-space: nowrap; flex-shrink: 0; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 6px; text-transform: uppercase;">${totalPcs} PCs</span>
+                        <h4 style="font-size: 1.05rem; font-weight: 800; color: var(--text-primary); margin: 0; line-height: 1.3; flex: 1; word-break: break-word; letter-spacing: 0.01em;">${row.shopName}</h4>
+                        <span style="font-size: 0.82rem; font-weight: 800; color: var(--accent-emerald); font-family: var(--font-mono); white-space: nowrap; flex-shrink: 0; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 6px; text-transform: uppercase;">${totalPcs} PCs</span>
                     </div>
 
                     <!-- 2. Sub-header Row: Full Date + Time • Red Invoice No • Pincode/ODA • MARK Checkmark -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; width: 100%; margin-top: 4px; font-size: 0.82rem;">
                         <div style="display: flex; flex-direction: column; gap: 2px;">
-                            <span style="color: #8a8f9e; font-weight: 500;">${fullDateTimeDisplay}</span>
+                            <span style="color: var(--text-muted); font-weight: 500;">${fullDateTimeDisplay}</span>
                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                <span style="font-family: var(--font-mono); font-size: 0.9rem; font-weight: 800; color: #f43f5e;">${row.invoiceNo}</span>
-                                ${row.pincode ? `<span style="font-family: var(--font-mono); font-size: 0.78rem; color: #8a8f9e; font-weight: 700;">(${row.pincode})</span>` : ''}
+                                <span style="font-family: var(--font-mono); font-size: 0.9rem; font-weight: 800; color: var(--accent-rose);">${row.invoiceNo}</span>
+                                ${row.pincode ? `<span style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted); font-weight: 700;">(${row.pincode})</span>` : ''}
                                 ${mobileOdaBadge}
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 4px;">
-                            <span style="font-size: 0.72rem; color: #8a8f9e; text-transform: uppercase; font-weight: 700;">MARK:</span>
+                            <span style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">MARK:</span>
                             <span class="btn-toggle-outbound-mark" data-id="${row.id}" style="display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">
                                 ${mobileCheckIcon}
                             </span>
@@ -5841,7 +5845,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
 
                     <!-- 3. Full Inner Product Box (All Items Visible, Zero Hidden Details) -->
-                    <div style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; margin-top: 4px;">
+                    <div style="background: var(--bg-soft); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box; margin-top: 4px;">
                         <div style="display: flex; flex-direction: column; gap: 6px; width: 100%;">
                             ${mobileItemsHtml}
                         </div>
@@ -5849,13 +5853,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="border-top: 1px dashed var(--border-color); margin: 2px 0;"></div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;">
-                            <span style="color: #8a8f9e; font-weight: 500;">Total Weight:</span>
-                            <span style="color: #10b981; font-weight: 800; font-family: var(--font-mono); font-size: 0.95rem;">${totalWeight.toFixed(3)} kg</span>
+                            <span style="color: var(--text-muted); font-weight: 500;">Total Weight:</span>
+                            <span style="color: var(--accent-emerald); font-weight: 800; font-family: var(--font-mono); font-size: 0.95rem;">${totalWeight.toFixed(3)} kg</span>
                         </div>
 
                         ${row.courierRecommendation
                             ? `<div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; border-top: 1px dashed var(--border-color); padding-top: 6px;">
-                                <span style="color: #8a8f9e; font-weight: 500;">Courier:</span>
+                                <span style="color: var(--text-muted); font-weight: 500;">Courier:</span>
                                 <span style="background: #1d4ed8; color: #ffffff; padding: 3px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;">🚚 ${row.courierRecommendation}</span>
                                </div>`
                             : ''}
@@ -5863,10 +5867,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <!-- 4. Action Buttons Row (Always Positioned at Very Bottom in Straight Horizontal Line Across Cards) -->
                     <div style="display: flex; gap: 8px; width: 100%; margin-top: auto; padding-top: 12px;">
-                        <button type="button" class="btn-show-outbound-box-details" data-id="${row.id}" style="flex: 1; background: rgba(244, 63, 94, 0.08); border: 1px solid #f43f5e; color: #f43f5e; padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">
+                        <button type="button" class="btn-show-outbound-box-details" data-id="${row.id}" style="flex: 1; background: rgba(244, 63, 94, 0.08); border: 1px solid #f43f5e; color: var(--accent-rose); padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">
                             <span>Boxes (${totalBoxes})</span>
                         </button>
-                        <button type="button" class="btn-download-outbound-excel" data-id="${row.id}" style="flex: 1; background: rgba(16, 185, 129, 0.08); border: 1px solid #10b981; color: #10b981; padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
+                        <button type="button" class="btn-download-outbound-excel" data-id="${row.id}" style="flex: 1; background: rgba(16, 185, 129, 0.08); border: 1px solid #10b981; color: var(--accent-emerald); padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                             </svg>
@@ -6405,7 +6409,7 @@ document.addEventListener('DOMContentLoaded', () => {
         historyData.unshift(logObj);
         saveOutboundHistory(historyData);
 
-        // Dispatch email: EmailJS (free, browser se) ya cloud queue (Blaze plan).
+        // Dispatch email: Apps Script (free) ya cloud queue (Blaze plan).
         sendDispatchEmailFree(logObj);
 
         // Auto download Excel immediately
@@ -8746,7 +8750,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             @keyframes barcodeGreenPulse {
                 0% { box-shadow: 0 0 5px rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.3); }
-                50% { box-shadow: 0 0 16px rgba(16, 185, 129, 0.7); border-color: #10b981; }
+                50% { box-shadow: 0 0 16px rgba(16, 185, 129, 0.7); border-color: var(--accent-emerald); }
                 100% { box-shadow: 0 0 5px rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.3); }
             }
             @keyframes barcodeAmberPulse {
@@ -10522,64 +10526,47 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ------------------------------------------------------------------
-    // FREE DISPATCH EMAIL (EmailJS) — Cloud Functions/Blaze ki zaroorat nahi.
-    // EmailJS ka free plan: 200 emails/month. Config Firebase ke
-    // wms_data/email_config me save hoti hai.
+    // EMAIL via Google Apps Script (free) — details + Excel attachment.
+    // Cloud Functions / Blaze ki zaroorat nahi. Recipients (Mumbai branch)
+    // Email Configuration me save hote hain aur Inbound + Outbound dono
+    // ke liye wahi use hote hain.
     // ------------------------------------------------------------------
-    async function sendDispatchEmailFree(logObj) {
-        let config = {};
+    async function getEmailConfig() {
         try {
             if (isFirebaseConnected && db) {
                 const snap = await db.ref('wms_data/email_config').once('value');
-                config = snap.val() || {};
+                return snap.val() || {};
             }
         } catch (cfgErr) {
             console.warn('Email config read failed:', cfgErr);
         }
+        return {};
+    }
 
-        const serviceId = (config.emailjsServiceId || '').trim();
-        const templateId = (config.emailjsTemplateId || '').trim();
-        const publicKey = (config.emailjsPublicKey || '').trim();
-        const appsScriptUrl = (config.appsScriptUrl || '').trim();
-        const canSendDirect = Boolean(serviceId && templateId && publicKey && config.to && window.emailjs);
+    async function postMailViaAppsScript(config, mail) {
+        const url = (config.appsScriptUrl || '').trim();
+        if (!url || !config.to) return false;
+        await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+                to: config.to,
+                cc: config.cc || '',
+                subject: mail.subject,
+                html: mail.html,
+                filename: mail.filename,
+                fileBase64: mail.base64
+            })
+        });
+        return true;
+    }
 
-        // 1) Apps Script (attachment ke saath, bilkul purane mail jaisa) - FREE
-        if (appsScriptUrl && config.to) {
-            try {
-                const built = buildOutboundWorkbookBase64(logObj);
-                const payload = {
-                    to: config.to || '',
-                    cc: config.cc || '',
-                    subject: 'Outbound Dispatch: ' + (logObj.shopName || '') + ' - ' + (logObj.invoiceNo || logObj.id || ''),
-                    html: buildDispatchEmailHtml(logObj),
-                    filename: built.filename,
-                    fileBase64: built.base64
-                };
-                // no-cors: Apps Script CORS preflight handle nahi karta, par request pahunch jati hai
-                await fetch(appsScriptUrl, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
-                });
-                console.log('Dispatch email bheja gaya (Apps Script):', payload.subject);
-                if (isFirebaseConnected && db) {
-                    db.ref('wms_data/dispatch_email_history').push({
-                        status: 'sent', provider: 'apps_script', sentAt: Date.now(),
-                        dispatchId: logObj.id, invoiceNo: logObj.invoiceNo || '', to: config.to || ''
-                    }).catch(() => {});
-                }
-                return;
-            } catch (scriptErr) {
-                console.error('Apps Script email failed:', scriptErr);
-                alert('Email nahi gaya (Apps Script error). Excel download ho gaya hai.\n\n' +
-                    (scriptErr && scriptErr.message ? scriptErr.message : scriptErr));
-                return;
-            }
-        }
+    async function sendDispatchEmailFree(logObj) {
+        const config = await getEmailConfig();
 
-        // EmailJS set nahi hai to purana cloud queue (Blaze) use hoga
-        if (!canSendDirect) {
+        // Apps Script set nahi hai to purana cloud queue (Blaze) use hoga
+        if (!config.appsScriptUrl || !config.to) {
             if (isFirebaseConnected && db) {
                 db.ref('wms_data/dispatch_email_queue').push({
                     status: 'pending',
@@ -10592,49 +10579,122 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const items = Array.isArray(logObj.items) ? logObj.items : [];
-        const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
-        const itemsText = items.map(it =>
-            (it.name || it.item || it.productName || 'Item') + ' x ' + (it.quantity || it.qty || 1)
-        ).join('\n');
-        const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || it.qty || 1), 0);
-
-        const params = {
-            to_email: config.to || '',
-            cc_email: config.cc || '',
-            shop_name: logObj.shopName || '',
-            invoice_no: logObj.invoiceNo || logObj.id || '',
-            dispatch_date: logObj.timestamp || '',
-            pincode: logObj.pincode || '',
-            address: logObj.address || '',
-            courier: logObj.courierRecommendation || '',
-            oda_status: logObj.odaStatus || '',
-            items_text: itemsText,
-            total_quantity: totalQty,
-            serials_count: serials.length,
-            serials_text: serials.join('\n')
-        };
-
         try {
-            if (typeof emailjs.init === 'function') {
-                emailjs.init({ publicKey: publicKey });
-            }
-            await emailjs.send(serviceId, templateId, params);
-            console.log('Dispatch email sent via EmailJS:', params.invoice_no);
+            const built = buildOutboundWorkbookBase64(logObj);
+            await postMailViaAppsScript(config, {
+                subject: 'Outbound Dispatch: ' + (logObj.shopName || '') + ' - ' + (logObj.invoiceNo || logObj.id || ''),
+                html: buildDispatchEmailHtml(logObj),
+                filename: built.filename,
+                base64: built.base64
+            });
+            console.log('Outbound dispatch mail bheja gaya (Apps Script).');
             if (isFirebaseConnected && db) {
                 db.ref('wms_data/dispatch_email_history').push({
-                    status: 'sent',
-                    provider: 'emailjs',
-                    sentAt: Date.now(),
-                    dispatchId: logObj.id,
-                    invoiceNo: logObj.invoiceNo || '',
-                    to: config.to || ''
+                    status: 'sent', provider: 'apps_script', kind: 'outbound', sentAt: Date.now(),
+                    dispatchId: logObj.id, invoiceNo: logObj.invoiceNo || '', to: config.to || ''
                 }).catch(() => {});
             }
         } catch (mailErr) {
-            console.error('EmailJS send failed:', mailErr);
-            alert('Dispatch email nahi gaya. Excel report download ho gayi hai.\n\nEmailJS error: ' +
-                (mailErr && mailErr.text ? mailErr.text : (mailErr && mailErr.message ? mailErr.message : mailErr)));
+            console.error('Outbound mail failed:', mailErr);
+            alert('Dispatch email nahi gaya. Excel download ho gaya hai.\n\n' +
+                (mailErr && mailErr.message ? mailErr.message : mailErr));
+        }
+    }
+
+    // ---------------- INBOUND email (same style, attachment ke saath) ----------------
+    function buildInboundWorkbook(log) {
+        const wb = XLSX.utils.book_new();
+        const items = Array.isArray(log.items) ? log.items : [];
+        const serials = Array.isArray(log.serials) ? log.serials : [];
+
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('en-GB').replace(/\//g, '-');
+        const timeStr = now.toLocaleTimeString('en-US', { hour12: false });
+        let headerText = `Vehicle ${log.vehicle || '-'} - ${dateStr} ${timeStr} - ${log.count || 0} PCs`;
+        if (log.boxCount) headerText += ` - ${log.boxCount} Boxes`;
+
+        const seen = new Set();
+        items.forEach(item => {
+            const itemSerials = serials.filter(s => s.itemName === item.name);
+            const rows = itemSerials.map((s, idx) => ({
+                "S.No.": idx + 1,
+                "Box Number": `Box ${s.boxNo}`,
+                "Serial Number": (String(s.serial || '').includes("Without Serial") || String(s.serial || '').includes("WOS-")) ? "Without Serial Number" : s.serial,
+                "Product Name": s.itemName || item.name
+            }));
+            if (rows.length === 0) {
+                rows.push({ "S.No.": 1, "Box Number": "N/A", "Serial Number": "No serial numbers scanned", "Product Name": item.name });
+            }
+            const ws = XLSX.utils.aoa_to_sheet([[headerText]]);
+            XLSX.utils.sheet_add_json(ws, rows, { origin: "A3" });
+
+            let base = String(item.name || 'Inbound').replace(/[\\\/\?\*\[\]\:]/g, "").substring(0, 25).trim() || "Inbound";
+            let sheetName = base, counter = 1;
+            while (seen.has(sheetName.toLowerCase())) {
+                const suffix = `_${counter++}`;
+                sheetName = base.substring(0, 31 - suffix.length) + suffix;
+            }
+            seen.add(sheetName.toLowerCase());
+            XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        });
+
+        const safeVehicle = String(log.vehicle || 'INBOUND').replace(/[^a-zA-Z0-9]/g, '_');
+        const fileDate = now.toISOString().slice(0, 10).replace(/-/g, '_');
+        const fileTime = now.toLocaleTimeString('en-US', { hour12: false }).replace(/:/g, '-');
+        return { wb: wb, filename: `INBOUND_${safeVehicle}_${fileDate}_${fileTime}`.toUpperCase() + ".xlsx" };
+    }
+
+    function buildInboundWorkbookBase64(log) {
+        const built = buildInboundWorkbook(log);
+        return { base64: XLSX.write(built.wb, { bookType: 'xlsx', type: 'base64' }), filename: built.filename };
+    }
+
+    function buildInboundEmailHtml(logObj) {
+        const items = Array.isArray(logObj.items) ? logObj.items : [];
+        const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
+        let html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">';
+        html += '<p style="margin:0 0 14px;font-weight:700;">WMS Inbound Receipt Details</p>';
+        html += '<div style="margin:0 0 6px;"><b>Vehicle:</b> ' + (logObj.vehicle || '-') + '</div>';
+        html += '<div style="margin:0 0 6px;"><b>Date / Time:</b> ' + (logObj.timestamp || '-') + '</div>';
+        html += '<div style="margin:0 0 6px;"><b>Total PCs:</b> ' + (logObj.count || 0) + '</div>';
+        html += '<div style="margin:0 0 6px;"><b>Total Boxes:</b> ' + (logObj.boxCount || 0) + '</div>';
+        if (items.length) {
+            html += '<p style="margin:16px 0 6px;font-weight:700;">Items</p><ul style="margin:0;padding-left:18px;">';
+            items.forEach(function (it) {
+                const got = serials.filter(s => s.itemName === it.name).length;
+                html += '<li>' + (it.name || 'Item') + ' &mdash; scanned ' + got + ' / expected ' + (it.expectedQty || 0) + '</li>';
+            });
+            html += '</ul>';
+        }
+        html += '<p style="margin:16px 0 0;">The inbound Excel report is attached.</p></div>';
+        return html;
+    }
+
+    async function sendInboundEmailFree(logObj) {
+        const config = await getEmailConfig();
+        if (!config.appsScriptUrl || !config.to) {
+            console.warn('Inbound email skipped: Apps Script URL / recipients set nahi hain.');
+            return;
+        }
+        try {
+            const built = buildInboundWorkbookBase64(logObj);
+            await postMailViaAppsScript(config, {
+                subject: 'Inbound Received: ' + (logObj.vehicle || '') + ' - ' + (logObj.timestamp || ''),
+                html: buildInboundEmailHtml(logObj),
+                filename: built.filename,
+                base64: built.base64
+            });
+            console.log('Inbound mail bheja gaya (Apps Script).');
+            if (isFirebaseConnected && db) {
+                db.ref('wms_data/dispatch_email_history').push({
+                    status: 'sent', provider: 'apps_script', kind: 'inbound', sentAt: Date.now(),
+                    logId: logObj.id, vehicle: logObj.vehicle || '', to: config.to || ''
+                }).catch(() => {});
+            }
+        } catch (mailErr) {
+            console.error('Inbound mail failed:', mailErr);
+            alert('Inbound email nahi gaya. Excel download ho gaya hai.\n\n' +
+                (mailErr && mailErr.message ? mailErr.message : mailErr));
         }
     }
 
@@ -10648,8 +10708,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const openCloudEmail = document.getElementById('btnOpenEmailConfig');
     if (openCloudEmail && cloudEmailModal) {
         openCloudEmail.addEventListener('click', () => {
-            const legacyModal = document.getElementById('emailConfigModal');
-            if (legacyModal) legacyModal.classList.remove('active');
             cloudEmailModal.classList.add('active');
             if (isFirebaseConnected && db) {
                 db.ref('wms_data/email_config').once('value')
@@ -10657,12 +10715,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         const config = snapshot.val() || {};
                         cloudEmailTo.value = config.to || '';
                         cloudEmailCc.value = config.cc || '';
-                        const sId = document.getElementById('cloudEmailServiceId');
-                        const tId = document.getElementById('cloudEmailTemplateId');
-                        const pKey = document.getElementById('cloudEmailPublicKey');
-                        if (sId) sId.value = config.emailjsServiceId || '';
-                        if (tId) tId.value = config.emailjsTemplateId || '';
-                        if (pKey) pKey.value = config.emailjsPublicKey || '';
                         const aUrl = document.getElementById('cloudEmailAppsScriptUrl');
                         if (aUrl) aUrl.value = config.appsScriptUrl || '';
                     })
@@ -10707,28 +10759,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 const pKeyEl = document.getElementById('cloudEmailPublicKey');
                 const aUrlEl = document.getElementById('cloudEmailAppsScriptUrl');
                 const appsScriptUrl = (aUrlEl && aUrlEl.value || '').trim();
-                const emailjsServiceId = (sIdEl && sIdEl.value || '').trim();
-                const emailjsTemplateId = (tIdEl && tIdEl.value || '').trim();
-                const emailjsPublicKey = (pKeyEl && pKeyEl.value || '').trim();
 
                 await db.ref('wms_data/email_config').update({
                     enabled: true,
                     autoEmailEnabled: true,
                     to: to,
                     cc: cc,
-                    emailjsServiceId: emailjsServiceId,
-                    emailjsTemplateId: emailjsTemplateId,
-                    emailjsPublicKey: emailjsPublicKey,
                     appsScriptUrl: appsScriptUrl,
                     updatedAt: Date.now()
                 });
-                if (appsScriptUrl) {
-                    cloudEmailStatus.textContent = 'Saved. Attachment ke saath email Apps Script se jayega (free).';
-                } else if (emailjsServiceId && emailjsTemplateId && emailjsPublicKey) {
-                    cloudEmailStatus.textContent = 'Saved. EmailJS ready hai, par usme attachment nahi jayega (free plan limit).';
-                } else {
-                    cloudEmailStatus.textContent = 'Saved. Apps Script URL daaliye, warna cloud queue (Blaze) use hoga.';
-                }
+                cloudEmailStatus.textContent = appsScriptUrl
+                    ? 'Saved. Mail Apps Script se jayega - details + Excel attachment ke saath (free).'
+                    : 'Saved. Apps Script Web App URL daaliye, warna mail nahi jayega.';
             } catch (err) {
                 console.error('Email config save failed:', err);
                 cloudEmailStatus.textContent =

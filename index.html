@@ -12,7 +12,6 @@
     <meta name="theme-color" content="#4f46e5">
     <link rel="stylesheet" href="style.css?v=2026-12-09c">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
     <script>
@@ -1708,54 +1707,11 @@
                 <input type="text" id="cloudEmailTo" placeholder="company@example.com">
                 <label for="cloudEmailCc">CC Email IDs</label>
                 <input type="text" id="cloudEmailCc" placeholder="Optional; separate multiple IDs with commas">
-                <p style="font-size:0.78rem;color:var(--text-muted);margin:14px 0 4px;font-weight:700;">EmailJS se free email bhejne ke liye (Blaze plan ki zaroorat nahi)</p>
-                <label for="cloudEmailServiceId">EmailJS Service ID</label>
-                <input type="text" id="cloudEmailServiceId" placeholder="service_xxxxxxx">
-                <label for="cloudEmailTemplateId">EmailJS Template ID</label>
-                <input type="text" id="cloudEmailTemplateId" placeholder="template_xxxxxxx">
-                <label for="cloudEmailPublicKey">EmailJS Public Key</label>
-                <input type="text" id="cloudEmailPublicKey" placeholder="Public key">
                 <p style="font-size:0.78rem;color:var(--text-muted);margin:14px 0 4px;font-weight:700;">Attachment ke saath mail (Apps Script - free, purane jaisa)</p>
                 <label for="cloudEmailAppsScriptUrl">Apps Script Web App URL</label>
                 <input type="text" id="cloudEmailAppsScriptUrl" placeholder="https://script.google.com/macros/s/.../exec">
                 <p id="cloudEmailStatus"></p>
                 <button type="button" id="btnSaveCloudEmail">Save Configuration</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Email Configuration Modal -->
-
-    <div class="modal-overlay" id="emailConfigModal">
-        <div class="modal-content" style="max-width: 500px;">
-            <div class="modal-header">
-                <h3>Email Configuration (EmailJS)</h3>
-                <button type="button" class="modal-close-btn" id="btnCloseEmailConfig">&times;</button>
-            </div>
-            <div class="modal-body" style="padding: 20px;">
-                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">
-                    Configure EmailJS to auto-send dispatch details when Outbound session closes.
-                    <br><a href="https://www.emailjs.com/" target="_blank" style="color: var(--accent-blue);">Create free EmailJS account here</a>
-                </p>
-                <div class="form-group" style="margin-bottom: 12px;">
-                    <label style="font-weight: 600; font-size: 0.85rem;">Recipient Email (jahan email jayega)</label>
-                    <input type="email" id="emailRecipient" class="form-input" placeholder="vendor@example.com" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; margin-top: 4px;">
-                </div>
-                <div class="form-group" style="margin-bottom: 12px;">
-                    <label style="font-weight: 600; font-size: 0.85rem;">EmailJS Service ID</label>
-                    <input type="text" id="emailServiceId" class="form-input" placeholder="service_xxxxxxx" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; margin-top: 4px;">
-                </div>
-                <div class="form-group" style="margin-bottom: 12px;">
-                    <label style="font-weight: 600; font-size: 0.85rem;">EmailJS Template ID</label>
-                    <input type="text" id="emailTemplateId" class="form-input" placeholder="template_xxxxxxx" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; margin-top: 4px;">
-                </div>
-                <div class="form-group" style="margin-bottom: 16px;">
-                    <label style="font-weight: 600; font-size: 0.85rem;">EmailJS Public Key</label>
-                    <input type="text" id="emailPublicKey" class="form-input" placeholder="your_public_key" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; margin-top: 4px;">
-                </div>
-                <button type="button" id="btnSaveEmailConfig" class="btn-primary" style="width: 100%; padding: 12px; background: var(--accent-blue); color: white; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.95rem;">
-                    Save Email Configuration
-                </button>
             </div>
         </div>
     </div>
