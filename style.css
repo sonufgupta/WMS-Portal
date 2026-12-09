@@ -1045,3 +1045,35 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
     color: var(--brand);
     background: var(--brand-soft);
 }
+
+/* ---------- 11. COMPACT SIDEBAR (saare 8 menu items ek screen me) ---------- */
+.sidebar-nav { padding: 8px 10px; gap: 2px; }
+.nav-link { padding: 9px 11px; }
+
+.sidebar-footer { padding: 10px; gap: 6px; }
+
+/* footer ke saare buttons chhote — inline styles ko bhi override karta hai */
+.sidebar-footer button {
+    padding: 7px 8px !important;
+    font-size: 0.71rem !important;
+    border-radius: 8px !important;
+    line-height: 1.2 !important;
+    min-height: 30px;
+}
+.sidebar-footer button svg { width: 13px !important; height: 13px !important; }
+
+/* speaker speed control compact */
+#speakerSpeedControlContainer { padding: 6px 8px !important; gap: 2px !important; }
+#speakerSpeedControlContainer div { font-size: 0.66rem !important; }
+#speakerSpeedControlContainer input[type="range"] { margin: 2px 0 !important; height: 3px !important; }
+
+/* status badge compact */
+.sidebar-footer .status-badge {
+    padding: 5px 8px;
+    font-size: 0.68rem;
+    min-height: 26px;
+}
+.sidebar-footer .status-dot { width: 7px; height: 7px; }
+
+/* nav ko chhota scrollbar, aur footer ko fix jagah */
+.sidebar-nav { scrollbar-width: thin; }
