@@ -3319,8 +3319,14 @@ document.addEventListener('DOMContentLoaded', () => {
                                         item.skuAlphabetPattern = newPattern;
                                         item.lockedLength = cleanRef.length;
 
+                                        // Jo serials pehle galat product me chale gaye the,
+                                        // unhe isi item me wapas le aao
+                                        if (activeSession) {
+                                            sanitizeSessionItems(activeSession);
+                                        }
                                         updateSessionProgress();
                                         saveActiveSession();
+                                        if (typeof renderBoxCards === 'function') renderBoxCards();
                                         alert(`Success! Registered new SKU format of ${cleanRef.length} characters.`);
                                     } else {
                                         alert('This exact SKU format/length is already registered.');
@@ -4250,6 +4256,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             targetItem.skuAlphabetPattern = newPattern;
                             targetItem.lockedLength = lastRejectedSerial.length;
                             console.log(`Approved inbound SKU pattern format:`, newConfig);
+                        }
+                        if (activeSession) {
+                            sanitizeSessionItems(activeSession);
+                            saveActiveSession();
+                            if (typeof renderBoxCards === 'function') renderBoxCards();
                         }
 
                         if (lastRejectedIsSequence) {
