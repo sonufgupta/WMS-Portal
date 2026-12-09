@@ -273,8 +273,21 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!wmsAuth) { wmsShowLoginError('Firebase Auth load nahi hua. Internet check kariye.'); return; }
             if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
             try {
+                // session browser me pakka save ho (reload ke baad bhi rahe)
+                try {
+                    if (firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence) {
+                        await wmsAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+                    }
+                } catch (persistErr) { /* ignore, default persistence chalega */ }
+
                 await wmsAuth.signInWithEmailAndPassword(email, pass);
-                window.location.reload();
+
+                const overlay = document.getElementById('loginOverlay');
+                if (overlay) overlay.style.display = 'none';
+                if (btn) btn.textContent = 'Opening...';
+
+                // persistence flush hone ke baad reload
+                setTimeout(() => window.location.reload(), 400);
             } catch (err) {
                 const code = (err && err.code) ? err.code : '';
                 let msg = 'Login fail ho gaya.';
@@ -306,9 +319,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    if (wmsAuth && !wmsAuth.currentUser) {
-        wmsWireLoginScreen();
-        return; // login tak koi DB listener nahi lagega; login ke baad reload
+    // Auth state ka intezaar karein. Page reload ke baad Firebase apna saved
+    // session ASYNC tarike se restore karta hai, isliye currentUser turant
+    // khaali milta hai (yahi login loop ka karan tha).
+    if (wmsAuth) {
+        let authDecided = false;
+        const settleAuth = (isLoggedIn) => {
+            if (authDecided) return;
+            authDecided = true;
+            const overlay = document.getElementById('loginOverlay');
+            if (isLoggedIn) {
+                if (overlay) overlay.style.display = 'none';
+            } else {
+                wmsWireLoginScreen();
+            }
+        };
+        wmsAuth.onAuthStateChanged((user) => settleAuth(Boolean(user)));
+        // safety net: 5 second tak jawab na aaye to login screen dikha dein
+        setTimeout(() => settleAuth(Boolean(wmsAuth.currentUser)), 5000);
     }
 
     // Sign-out button (header)
