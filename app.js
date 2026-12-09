@@ -1124,15 +1124,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function wipeAllCloudData(resetTime) {
         const payload = { reset_timestamp: resetTime };
-        // keep this device approved after the wipe (otherwise access lock triggers)
-        payload.devices = {};
-        payload.devices[deviceId] = {
-            id: deviceId,
-            status: 'approved',
-            requestedAt: new Date().toLocaleString(),
-            approvedAt: new Date().toLocaleString(),
-            userAgent: navigator.userAgent
-        };
         // .set() replaces the whole node, so every old child is gone for good
         return db.ref('wms_data').set(payload);
     }
@@ -8441,14 +8432,6 @@ document.addEventListener('DOMContentLoaded', () => {
         setPersistentSetting('wms_device_id', deviceId);
     }
 
-    const accessLockOverlay = document.getElementById('accessLockOverlay');
-    const accessOverlayDeviceId = document.getElementById('accessOverlayDeviceId');
-    const btnUnlockOverlayWithPass = document.getElementById('btnUnlockOverlayWithPass');
-
-    if (accessOverlayDeviceId) {
-        accessOverlayDeviceId.textContent = deviceId;
-    }
-
     // --- Real-time speech synthesis notification helpers ---
     // Speaker defaults ON for each active WMS device unless the user explicitly mutes it.
     let localSpeakerActive = getPersistentSetting('wms_speaker_active') !== 'false';
@@ -8532,20 +8515,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function playLocalSpeak(text) {
         if (!localSpeakerActive || !text) return;
-        if (isFirebaseConnected && db) {
-            db.ref('wms_data/devices/' + deviceId).once('value').then(snapshot => {
-                const dev = snapshot.val();
-                // Device access still requires normal WMS approval. Speaker permission can
-                // be approved directly on this device using the existing Speaker button.
-                if (dev && dev.status === 'approved' && dev.speakerApproved === true) {
-                    speechQueue.push(String(text));
-                    processSpeechQueue();
-                }
-            }).catch(err => console.warn('Speaker permission check failed:', err));
-        } else {
-            speechQueue.push(String(text));
-            processSpeechQueue();
-        }
+        // Speaker is now a simple local on/off switch (device approval removed).
+        speechQueue.push(String(text));
+        processSpeechQueue();
     }
 
     function processSpeechQueue() {
@@ -8713,52 +8685,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     updateLocalSpeakerUI();
 
-    // Per-device speaker approval control. It appears only when this WMS device
-    // has normal access approval but its speaker notifications are not yet approved.
-    let btnApproveLocalSpeaker = document.getElementById('btnApproveLocalSpeaker');
-    if (!btnApproveLocalSpeaker && btnToggleLocalSpeaker && isFirebaseConnected && db) {
-        btnApproveLocalSpeaker = document.createElement('button');
-        btnApproveLocalSpeaker.id = 'btnApproveLocalSpeaker';
-        btnApproveLocalSpeaker.type = 'button';
-        btnApproveLocalSpeaker.className = 'btn-primary';
-        btnApproveLocalSpeaker.textContent = 'Approve Speaker Notifications';
-        btnApproveLocalSpeaker.style.cssText = 'margin-left:8px;padding:6px 10px;font-size:0.75rem;font-weight:700;cursor:pointer;border-radius:var(--radius-sm);';
-        btnToggleLocalSpeaker.insertAdjacentElement('afterend', btnApproveLocalSpeaker);
-        btnApproveLocalSpeaker.addEventListener('click', async () => {
-            try {
-                const snap = await db.ref('wms_data/devices/' + deviceId).once('value');
-                const dev = snap.val();
-                if (!dev || dev.status !== 'approved') {
-                    alert('Please get this WMS device approved first. Speaker approval does not bypass device access approval.');
-                    return;
-                }
-                await db.ref('wms_data/devices/' + deviceId + '/speakerApproved').set(true);
-                localSpeakerActive = true;
-                setPersistentSetting('wms_speaker_active', 'true');
-                updateLocalSpeakerUI();
-                startSilenceLoop();
-                requestWakeLock();
-                refreshLocalSpeakerApprovalButton();
-                playLocalSpeak('Speaker notifications approved');
-            } catch (err) {
-                console.warn('Speaker approval failed:', err);
-                alert('Speaker approval could not be saved. Please check the connection and try again.');
-            }
-        });
-    }
-
-    function refreshLocalSpeakerApprovalButton() {
-        if (!btnApproveLocalSpeaker || !isFirebaseConnected || !db) return;
-        db.ref('wms_data/devices/' + deviceId).once('value').then(snapshot => {
-            const dev = snapshot.val();
-            btnApproveLocalSpeaker.style.display = (dev && dev.status === 'approved' && dev.speakerApproved !== true) ? 'inline-block' : 'none';
-        }).catch(err => console.warn('Could not check speaker approval:', err));
-    }
-    if (isFirebaseConnected && db) {
-        db.ref('wms_data/devices/' + deviceId).on('value', refreshLocalSpeakerApprovalButton);
-        refreshLocalSpeakerApprovalButton();
-    }
-
     // Bind real-time listener for speak events across all authorized speaker devices
     if (isFirebaseConnected && db) {
         db.ref('wms_data/speak_event').on('value', (snapshot) => {
@@ -8770,195 +8696,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-
-    function checkDeviceApprovalStatus() {
-        if (!isFirebaseConnected || !db) {
-            // Offline fallback: allow access for local testing if offline
-            if (accessLockOverlay) accessLockOverlay.style.display = 'none';
-            return;
-        }
-
-        db.ref('wms_data/devices/' + deviceId).on('value', (snapshot) => {
-            const device = snapshot.val();
-            if (!device) {
-                // Register device as pending approval in Firebase
-                const deviceRecord = {
-                    id: deviceId,
-                    status: 'pending',
-                    requestedAt: new Date().toLocaleString(),
-                    userAgent: navigator.userAgent
-                };
-                db.ref('wms_data/devices/' + deviceId).set(deviceRecord);
-                if (accessLockOverlay) accessLockOverlay.style.display = 'flex';
-            } else {
-                if (device.status === 'approved') {
-                    if (accessLockOverlay) accessLockOverlay.style.display = 'none';
-                } else {
-                    if (accessLockOverlay) accessLockOverlay.style.display = 'flex';
-                    const statusText = document.getElementById('accessOverlayStatus');
-                    if (statusText) {
-                        if (device.status === 'rejected') {
-                            statusText.style.color = 'var(--accent-rose)';
-                            statusText.innerHTML = '<span class="status-dot" style="background-color: var(--accent-rose); box-shadow: 0 0 8px var(--accent-rose); width: 6px; height: 6px;"></span>Access Denied/Rejected';
-                        } else {
-                            statusText.style.color = 'var(--accent-amber)';
-                            statusText.innerHTML = '<span class="status-dot" style="background-color: var(--accent-amber); box-shadow: 0 0 8px var(--accent-amber); width: 6px; height: 6px; animation: pulse 2s infinite;"></span>Waiting for admin approval...';
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    if (btnUnlockOverlayWithPass) {
-        btnUnlockOverlayWithPass.addEventListener('click', () => {
-            const pass = prompt("Enter Administrator Password to authorize this device:");
-            if (pass === '1998') {
-                if (isFirebaseConnected && db) {
-                    db.ref('wms_data/devices/' + deviceId + '/status').set('approved').then(() => {
-                        alert("Device authorized successfully!");
-                    });
-                } else {
-                    alert("Local authorization success (offline mode).");
-                    if (accessLockOverlay) accessLockOverlay.style.display = 'none';
-                }
-            } else if (pass !== null) {
-                alert("Incorrect password!");
-            }
-        });
-    }
-
-    // --- Device Manager Modal Controllers ---
-    const btnOpenDeviceManager = document.getElementById('btnOpenDeviceManager');
-    const deviceManagerModal = document.getElementById('deviceManagerModal');
-    const closeDeviceManagerModalBtn = document.getElementById('closeDeviceManagerModalBtn');
-    const closeDeviceManagerModalFooterBtn = document.getElementById('closeDeviceManagerModalFooterBtn');
-    const deviceManagerTableBody = document.getElementById('deviceManagerTableBody');
-
-    function openDeviceManager() {
-        if (!deviceManagerModal) return;
-        deviceManagerModal.classList.add('active');
-        loadDevicesInManager();
-    }
-
-    function closeDeviceManager() {
-        if (deviceManagerModal) {
-            deviceManagerModal.classList.remove('active');
-        }
-    }
-
-    if (btnOpenDeviceManager) {
-        btnOpenDeviceManager.addEventListener('click', openDeviceManager);
-    }
-    if (closeDeviceManagerModalBtn) {
-        closeDeviceManagerModalBtn.addEventListener('click', closeDeviceManager);
-    }
-    if (closeDeviceManagerModalFooterBtn) {
-        closeDeviceManagerModalFooterBtn.addEventListener('click', closeDeviceManager);
-    }
-
-    const btnClearAllDevicesBtn = document.getElementById('btnClearAllDevicesBtn');
-    if (btnClearAllDevicesBtn) {
-        btnClearAllDevicesBtn.addEventListener('click', () => {
-            const msg = "Are you sure you want to clear all device authorization records?\n\nThis will instantly lock all other devices. If your own device is locked, you can unlock it using the Admin Password '1998'.";
-            if (!confirm(msg)) return;
-
-            if (isFirebaseConnected && db) {
-                db.ref('wms_data/devices').set(null).then(() => {
-                    alert("All device records cleared successfully.");
-                }).catch(err => {
-                    alert("Failed to clear device records: " + err.message);
-                });
-            } else {
-                alert("Database offline. Cannot clear records.");
-            }
-        });
-    }
-
-    function loadDevicesInManager() {
-        if (!isFirebaseConnected || !db || !deviceManagerTableBody) return;
-
-        db.ref('wms_data/devices').on('value', (snapshot) => {
-            deviceManagerTableBody.innerHTML = '';
-            const devices = snapshot.val();
-            if (!devices) {
-                deviceManagerTableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); font-style: italic; padding: 20px;">No device requests logged.</td></tr>';
-                return;
-            }
-
-            Object.values(devices).forEach(dev => {
-                const tr = document.createElement('tr');
-                tr.style.borderBottom = '1px solid rgba(255, 255, 255, 0.05)';
-
-                let statusBadge = `<span style="font-size: 0.7rem; font-weight: 700; background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(245, 158, 11, 0.2); text-transform: uppercase;">Pending</span>`;
-                if (dev.status === 'approved') {
-                    statusBadge = `<span style="font-size: 0.7rem; font-weight: 700; background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.2); text-transform: uppercase;">Approved</span>`;
-                } else if (dev.status === 'rejected') {
-                    statusBadge = `<span style="font-size: 0.7rem; font-weight: 700; background: rgba(244, 63, 94, 0.15); color: var(--accent-rose); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(244, 63, 94, 0.2); text-transform: uppercase;">Rejected</span>`;
-                }
-
-                let speakerToggle = '';
-                if (dev.status === 'approved') {
-                    const isApproved = dev.speakerApproved ? 'checked' : '';
-                    speakerToggle = `
-                        <div style="display: flex; justify-content: center; align-items: center;">
-                            <label style="position: relative; display: inline-block; width: 34px; height: 20px; cursor: pointer;">
-                                <input type="checkbox" ${isApproved} onchange="window.toggleDeviceSpeaker('${dev.id}', this.checked)" style="opacity: 0; width: 0; height: 0; display: none;">
-                                <span style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: ${dev.speakerApproved ? 'var(--accent-emerald)' : 'rgba(255,255,255,0.1)'}; transition: .4s; border-radius: 20px;">
-                                    <span style="position: absolute; content: ''; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; transform: ${dev.speakerApproved ? 'translateX(14px)' : 'none'};"></span>
-                                </span>
-                            </label>
-                        </div>
-                    `;
-                } else {
-                    speakerToggle = `<div style="text-align: center; color: var(--text-muted); font-size: 0.75rem;">N/A</div>`;
-                }
-
-                let actionButton = '';
-                if (dev.status === 'pending') {
-                    actionButton = `
-                        <div style="display: flex; gap: 8px; justify-content: flex-end;">
-                            <button type="button" class="btn-primary" onclick="window.setDeviceStatus('${dev.id}', 'approved')" style="padding: 4px 8px; font-size: 0.7rem; font-weight: 700; cursor: pointer; border-radius: var(--radius-sm);">Approve</button>
-                            <button type="button" class="btn-danger" onclick="window.setDeviceStatus('${dev.id}', 'rejected')" style="padding: 4px 8px; font-size: 0.7rem; font-weight: 700; cursor: pointer; border-radius: var(--radius-sm); background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.3); color: var(--accent-rose);">Reject</button>
-                        </div>
-                    `;
-                } else if (dev.status === 'approved') {
-                    actionButton = `
-                        <div style="display: flex; justify-content: flex-end;">
-                            <button type="button" class="btn-danger" onclick="window.setDeviceStatus('${dev.id}', 'rejected')" style="padding: 4px 8px; font-size: 0.7rem; font-weight: 700; cursor: pointer; border-radius: var(--radius-sm); background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.3); color: var(--accent-rose);">Revoke</button>
-                        </div>
-                    `;
-                } else {
-                    actionButton = `
-                        <div style="display: flex; justify-content: flex-end;">
-                            <button type="button" class="btn-primary" onclick="window.setDeviceStatus('${dev.id}', 'approved')" style="padding: 4px 8px; font-size: 0.7rem; font-weight: 700; cursor: pointer; border-radius: var(--radius-sm);">Approve</button>
-                        </div>
-                    `;
-                }
-
-                tr.innerHTML = `
-                    <td style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; padding: 12px 8px;">${dev.id}</td>
-                    <td style="font-size: 0.8rem; color: var(--text-secondary); padding: 12px 8px;">${dev.requestedAt || 'N/A'}</td>
-                    <td style="padding: 12px 8px;">${speakerToggle}</td>
-                    <td style="padding: 12px 8px;">${statusBadge}</td>
-                    <td style="padding: 12px 8px;">${actionButton}</td>
-                `;
-                deviceManagerTableBody.appendChild(tr);
-            });
-        });
-    }
-
-    window.setDeviceStatus = function(devId, status) {
-        if (isFirebaseConnected && db) {
-            db.ref('wms_data/devices/' + devId + '/status').set(status);
-        }
-    };
-
-    window.toggleDeviceSpeaker = function(devId, isChecked) {
-        if (isFirebaseConnected && db) {
-            db.ref('wms_data/devices/' + devId + '/speakerApproved').set(isChecked);
-        }
-    };
 
     // --- Outbound First Serials Modal Controllers ---
     const outboundFirstSerialsModal = document.getElementById('outboundFirstSerialsModal');
@@ -10821,5 +10558,4 @@ document.addEventListener('DOMContentLoaded', () => {
     renderDeletedSerialsPanel();
     populateMisProductsDropdown();
     renderOrderQueueUI();
-    checkDeviceApprovalStatus();
 });
