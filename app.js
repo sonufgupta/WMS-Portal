@@ -2178,6 +2178,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         </svg>
                         Excel
                     </button>
+                    <button type="button" class="btn-restore-inbound-log" data-id="${row.id}" title="Restore Inbound Session" style="background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); color: var(--accent-blue); padding: 4px 10px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: var(--transition-smooth); border-style: solid; margin-left: 6px;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                        </svg>
+                        Restore
+                    </button>
                     <button type="button" class="btn-delete-inbound-log" data-id="${row.id}" title="Delete Inbound Session" style="background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.3); color: var(--accent-rose); padding: 4px 10px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: var(--transition-smooth); border-style: solid; margin-left: 6px;">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -2276,6 +2282,12 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                             </svg>
                             <span>Excel</span>
+                        </button>
+                        <button type="button" class="btn-restore-inbound-log" data-id="${row.id}" style="flex: 1; background: rgba(59, 130, 246, 0.08); border: 1px solid #3b82f6; color: var(--accent-blue); padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                        </svg>
+                            <span>Restore</span>
                         </button>
                         <button type="button" class="btn-delete-inbound-log" data-id="${row.id}" style="flex: 1; background: rgba(244, 63, 94, 0.08); border: 1px solid #f43f5e; color: var(--accent-rose); padding: 8px 6px; border-radius: 6px; font-weight: 800; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; transition: all 0.2s;">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
@@ -2432,9 +2444,75 @@ document.addEventListener('DOMContentLoaded', () => {
                     const logId = deleteBtn.getAttribute('data-id');
                     deleteInboundSessionFromHistory(logId);
                 }
+
+                const restoreInboundBtn = e.target.closest('.btn-restore-inbound-log');
+                if (restoreInboundBtn) {
+                    e.stopPropagation();
+                    restoreInboundSession(restoreInboundBtn.getAttribute('data-id'));
+                }
             });
         }
     });
+
+    // Restore a saved Inbound session back to the workstation (Outbound jaisa)
+    function restoreInboundSession(logId) {
+        const pass = prompt("Enter Admin Password to restore this Inbound Session:");
+        if (pass === null) return;
+        if (pass !== '1998') {
+            alert("Incorrect password!");
+            return;
+        }
+
+        if (activeSession) {
+            alert("Cannot restore! An active Inbound session is already running. Please end or cancel it first.");
+            return;
+        }
+
+        const historyData = getHistory();
+        const logIndex = historyData.findIndex(item => String(item.id) === String(logId));
+        if (logIndex === -1) {
+            alert('Log record not found.');
+            return;
+        }
+
+        const restoredLog = historyData[logIndex];
+        const restoredSerials = Array.isArray(restoredLog.serials) ? restoredLog.serials : [];
+
+        let restoredItems = [];
+        if (Array.isArray(restoredLog.items) && restoredLog.items.length) {
+            restoredItems = restoredLog.items.map(i => ({
+                name: i.name,
+                expectedQty: parseInt(i.expectedQty) || 0,
+                skuAlphabetPattern: i.skuAlphabetPattern || null,
+                lockedLength: i.lockedLength || null,
+                allowedPatterns: i.allowedPatterns || null,
+                scannedCount: restoredSerials.filter(s => s.itemName === i.name).length
+            }));
+        } else {
+            // purane format (single "item" string) se convert
+            restoredItems = String(restoredLog.item || '').split(' + ').filter(Boolean).map(name => ({
+                name: name,
+                expectedQty: 0,
+                scannedCount: restoredSerials.filter(s => s.itemName === name).length
+            }));
+        }
+
+        activeSession = {
+            vehicle: restoredLog.vehicle || 'Not Specified',
+            items: restoredItems,
+            serials: restoredSerials
+        };
+
+        historyData.splice(logIndex, 1);
+
+        saveHistory(historyData);
+        saveActiveSession();
+        restoreSessionState();
+        renderHistoryTable();
+        renderInventoryPanel();
+
+        alert('Inbound session restored to workstation!');
+    }
 
     // Render scanned serials grouped by Box Card inside product columns
     function renderBoxCards() {
@@ -10678,7 +10756,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         try {
             const built = buildInboundWorkbookBase64(logObj);
-            await postMailViaAppsScript(config, {
+            // Inbound: sirf "To" recipients ko (CC ko nahi). Outbound me To + CC dono jate hain.
+            const inboundConfig = Object.assign({}, config, { cc: '' });
+            await postMailViaAppsScript(inboundConfig, {
                 subject: 'Inbound Received: ' + (logObj.vehicle || '') + ' - ' + (logObj.timestamp || ''),
                 html: buildInboundEmailHtml(logObj),
                 filename: built.filename,
@@ -10688,7 +10768,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (isFirebaseConnected && db) {
                 db.ref('wms_data/dispatch_email_history').push({
                     status: 'sent', provider: 'apps_script', kind: 'inbound', sentAt: Date.now(),
-                    logId: logObj.id, vehicle: logObj.vehicle || '', to: config.to || ''
+                    logId: logObj.id, vehicle: logObj.vehicle || '', to: config.to || '', cc: ''
                 }).catch(() => {});
             }
         } catch (mailErr) {
