@@ -1714,48 +1714,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
-        const serialsToReassign = [];
-        session.items.forEach(item => {
-            if (!item.allowedPatterns || item.allowedPatterns.length === 0) return;
-            const primaryCfg = item.allowedPatterns[0];
-
-            const mismatched = session.serials.filter(s => {
-                return s.itemName === item.name && !matchesAlphabetPattern(s.serial, primaryCfg.pattern);
-            });
-
-            mismatched.forEach(s => {
-                const derivedName = deriveProductNameFromPattern(s.serial, session.items) || 'New Product';
-                serialsToReassign.push({ serialObj: s, derivedName: derivedName });
-            });
-        });
-
-        serialsToReassign.forEach(({ serialObj, derivedName }) => {
-            let target = session.items.find(i => i.name === derivedName);
-            if (target) {
-                // Isi product ka naya pattern (+SKU) yaad rakho, taaki agli baar seedha match ho
-                const pat = extractAlphabetPattern(serialObj.serial);
-                const len = serialObj.serial.length;
-                if (!target.allowedPatterns) target.allowedPatterns = [];
-                const alreadyKnown = target.allowedPatterns.some(c =>
-                    c && c.length === len && c.pattern && matchesAlphabetPattern(serialObj.serial, c.pattern));
-                if (!alreadyKnown) {
-                    target.allowedPatterns.push({ pattern: pat, length: len });
-                }
-            }
-            if (!target) {
-                const pat = extractAlphabetPattern(serialObj.serial);
-                target = {
-                    name: derivedName,
-                    expectedQty: 0,
-                    skuAlphabetPattern: pat,
-                    lockedLength: serialObj.serial.length,
-                    allowedPatterns: [{ pattern: pat, length: serialObj.serial.length }],
-                    scannedCount: 0
-                };
-                session.items.push(target);
-            }
-            serialObj.itemName = derivedName;
-        });
+        // NOTE: Pehle yahan serials ko "New Product" jaise naye items me
+        // auto-split kiya jata tha. Isse ek hi product (jaise ...02D... aur
+        // ...02K... serials) do items me toot jata tha. Ab auto-split band hai:
+        // serial jis item me scan hua, usi me rehta hai. Naya pattern add karne
+        // ka control user ke paas hai (+SKU / Allow & Save SKU Pattern).
 
         compactOutboundBoxNumbers();
         compactBoxNumbers();
