@@ -1666,6 +1666,19 @@ document.addEventListener('DOMContentLoaded', () => {
     function sanitizeSessionItems(session) {
         if (!session || !session.items || session.items.length === 0 || !session.serials) return;
 
+        // Ek hi pattern do baar na rahe — duplicates hata do
+        session.items.forEach(item => {
+            if (!item || !Array.isArray(item.allowedPatterns) || item.allowedPatterns.length <= 1) return;
+            const seenPatterns = [];
+            item.allowedPatterns = item.allowedPatterns.filter(cfg => {
+                if (!cfg || !cfg.pattern) return false;
+                const key = String(cfg.length) + '|' + JSON.stringify(cfg.pattern);
+                if (seenPatterns.indexOf(key) !== -1) return false;
+                seenPatterns.push(key);
+                return true;
+            });
+        });
+
         const serialsToReassign = [];
         session.items.forEach(item => {
             if (!item.allowedPatterns || item.allowedPatterns.length === 0) return;
@@ -3279,8 +3292,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     addSkuBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
 
-                        const pwd = prompt(`Enter password to authorize adding a new SKU pattern structure (e.g. 2026):`);
-                        if (pwd === '2026') {
+                        const pwd = prompt(`Naya SKU pattern add karne ke liye password daaliye (1998 ya 2026):`);
+                        if (pwd === '2026' || pwd === '1998') {
                             const refSerial = prompt(`Scan or enter a reference serial number representing the new SKU format for "${item.name}":`);
                             if (refSerial) {
                                 const cleanRef = refSerial.trim();
@@ -4210,8 +4223,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (allowLengthBtn && skuWarningModal) {
         allowLengthBtn.addEventListener('click', () => {
-            const pwd = prompt("Enter password to authorize and register this new SKU pattern structure (e.g. 2026):");
-            if (pwd === '2026') {
+            const pwd = prompt("SKU pattern save karne ke liye password daaliye (1998 ya 2026):");
+            if (pwd === '2026' || pwd === '1998') {
                 skuWarningModal.classList.remove('active');
 
                 // Inbound recovery
