@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let cachedProductWeights = null;
     let weightResolutionCache = null;
     let cachedProductStockMap = null;
+    let cachedArchiveIndex = null;   // archive hua data (compact record)
     let cachedDamageRecords = null;
     // SKU prefix (text up to and including the first "V") -> item name; null when two different items share it
     let skuPrefixCache = null;
@@ -128,6 +129,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         collect(getHistory(), 'inbound');
         collect(getOutboundHistory(), 'outbound');
+
+        // Archive ho chuke (bahar ja chuke) serials — inhe bhi outbound event maano
+        const archived = getArchiveIndex();
+        const archivedOut = archived.out_serials || {};
+        Object.keys(archivedOut).forEach(key => {
+            const norm = String(key).trim().toUpperCase();
+            if (!norm) return;
+            events.push({
+                key: norm, type: 'outbound', eventAt: 0, order: fallbackOrder++,
+                log: {}, entry: { serial: norm, itemName: archivedOut[key] }
+            });
+        });
 
         events.forEach(event => {
             const previous = latestEvents.get(event.key);
@@ -588,6 +601,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     console.log("Deleted Serials synchronized.");
                 }
             }
+        });
+    }
+
+    // Archived (purana) data ka compact record — stock sahi rakhne ke liye
+    if (isFirebaseConnected && db) {
+        db.ref('wms_data/archive_index').on('value', (snapshot) => {
+            cachedArchiveIndex = snapshot.val() || null;
+            cachedProductStockMap = null;
+            if (typeof renderInventoryPanel === 'function') renderInventoryPanel();
         });
     }
 
@@ -7854,6 +7876,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
         });
+        // Archive ho chuki WOS (bina serial) dispatch quantity bhi ghatao
+        const archivedWos = getArchiveIndex().wos_out || {};
+        Object.keys(archivedWos).forEach(name => {
+            const qty = Number(archivedWos[name]) || 0;
+            if (qty > 0) outboundCountsByProduct[name] = (outboundCountsByProduct[name] || 0) + qty;
+        });
+
         const remainingWosOutbound = { ...outboundCountsByProduct };
         const remainingQuantityDamage = {};
         (getDamageRecords() || []).forEach(record => {
@@ -10778,6 +10807,199 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // ================= ARCHIVE (Excel download + purana data hatana) =================
+    function getArchiveIndex() {
+        return cachedArchiveIndex || { out_serials: {}, wos_out: {} };
+    }
+
+    function buildArchiveWorkbook(outLogs, inLogs) {
+        const wb = XLSX.utils.book_new();
+
+        // 1) Dispatch summary
+        const summaryRows = (outLogs || []).map((log, idx) => ({
+            "S.No.": idx + 1,
+            "Date / Time": (log.date ? log.date + ' ' : '') + (log.timestamp || ''),
+            "Shop / Vendor": log.shopName || '',
+            "Invoice / SO No.": log.invoiceNo || '',
+            "PIN Code": log.pincode || '',
+            "ODA Status": log.odaStatus || '',
+            "Total PCs": (log.serials || []).length,
+            "Dispatch ID": log.id || ''
+        }));
+        if (!summaryRows.length) summaryRows.push({ "S.No.": '', "Date / Time": 'No dispatch records in this period' });
+        const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+        XLSX.utils.book_append_sheet(wb, wsSummary, "Dispatch Summary");
+
+        // 2) Every serial (full detail)
+        const serialRows = [];
+        (outLogs || []).forEach(log => {
+            (log.serials || []).forEach(se => {
+                serialRows.push({
+                    "Date / Time": (log.date ? log.date + ' ' : '') + (log.timestamp || ''),
+                    "Shop / Vendor": log.shopName || '',
+                    "Invoice / SO No.": log.invoiceNo || '',
+                    "Item": se.itemName || '',
+                    "Box": se.boxNo ? ('Box ' + se.boxNo) : '',
+                    "Serial Number": se.serial || '',
+                    "Dispatch ID": log.id || ''
+                });
+            });
+        });
+        if (serialRows.length) {
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(serialRows), "All Serials");
+        }
+
+        // 3) Inbound records being archived
+        const inRows = (inLogs || []).map((log, idx) => ({
+            "S.No.": idx + 1,
+            "Date / Time": (log.date ? log.date + ' ' : '') + (log.timestamp || ''),
+            "Vehicle": log.vehicle || '',
+            "Items": log.item || '',
+            "Total PCs": log.count || 0,
+            "Boxes": log.boxCount || 0
+        }));
+        if (inRows.length) {
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inRows), "Inbound Archived");
+        }
+
+        const now = new Date();
+        const stamp = now.toISOString().slice(0, 10).replace(/-/g, '_');
+        return { wb: wb, filename: 'WMS_ARCHIVE_' + stamp + '.xlsx' };
+    }
+
+    async function runArchive() {
+        if (!window.XLSX) { alert('Excel library load nahi hui. Page reload karke try kariye.'); return; }
+        if (!isFirebaseConnected || !db) { alert('Firebase connected nahi hai.'); return; }
+
+        const daysRaw = prompt('Kitne din se purana data archive karna hai?\n\n30 = ek mahine se purana', '30');
+        if (daysRaw === null) return;
+        const days = parseInt(daysRaw, 10);
+        if (isNaN(days) || days <= 0) { alert('Sahi din daaliye (jaise 30).'); return; }
+
+        const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+
+        if (!confirm('Archive chalega:\n\n1. Purana data Excel me download hoga\n2. Uske BAAD wo data web se hatega\n3. Stock me bacha maal SAFE rahega (uska record rehta hai)\n4. Damage ko chhua nahi jayega\n\nAage badhein?')) return;
+
+        // stock me jo serial hai, use kabhi archive nahi karenge
+        const activeMap = getCurrentActiveSerialMap();
+        const inStock = new Set();
+        activeMap.forEach((ev, key) => { if (ev && ev.type === 'inbound') inStock.add(key); });
+
+        const outHistory = getOutboundHistory();
+        const inHistory = getHistory();
+
+        const archiveOut = [];
+        const keepOut = [];
+        outHistory.forEach(log => {
+            const t = Number(log.eventAt) || Number(log.id) || 0;
+            if (t > 0 && t < cutoff) archiveOut.push(log); else keepOut.push(log);
+        });
+
+        const archiveIn = [];
+        const keepIn = [];
+        inHistory.forEach(log => {
+            const t = Number(log.eventAt) || Number(log.id) || 0;
+            const serials = Array.isArray(log.serials) ? log.serials : [];
+            const stillInStock = serials.some(se => se && se.serial && inStock.has(String(se.serial).trim().toUpperCase()));
+            if (t > 0 && t < cutoff && !stillInStock) archiveIn.push(log); else keepIn.push(log);
+        });
+
+        if (!archiveOut.length && !archiveIn.length) {
+            alert('Itna purana koi data nahi mila. Kuch archive karne ko nahi hai.');
+            return;
+        }
+
+        // 1) Excel PEHLE download
+        const built = buildArchiveWorkbook(archiveOut, archiveIn);
+        XLSX.writeFile(built.wb, built.filename);
+
+        // 2) compact record banao (stock sahi rahe)
+        const idx = getArchiveIndex();
+        const outSerials = Object.assign({}, idx.out_serials || {});
+        const wosOut = Object.assign({}, idx.wos_out || {});
+
+        archiveOut.forEach(log => {
+            const serials = Array.isArray(log.serials) ? log.serials : [];
+            if (serials.length) {
+                serials.forEach(se => {
+                    if (!se || !se.serial) return;
+                    const key = String(se.serial).trim().toUpperCase();
+                    if (!key || inStock.has(key)) return;
+                    outSerials[key] = se.itemName || log.item || '';
+                });
+            } else if (log.item) {
+                const qty = Number(log.count) || (Array.isArray(log.items) ? log.items.length : 0) || 0;
+                if (qty > 0) wosOut[log.item] = (wosOut[log.item] || 0) + qty;
+            }
+        });
+
+        const newIndex = {
+            out_serials: outSerials,
+            wos_out: wosOut,
+            lastArchiveAt: Date.now(),
+            lastArchiveDays: days,
+            lastArchivedOut: archiveOut.length,
+            lastArchivedIn: archiveIn.length
+        };
+
+        try {
+            await db.ref('wms_data/archive_index').set(newIndex);
+            cachedArchiveIndex = newIndex;
+
+            saveOutboundHistory(keepOut);
+            saveHistory(keepIn);
+            cachedProductStockMap = null;
+
+            renderHistoryTable();
+            renderInventoryPanel();
+            if (typeof renderOutboundHistoryTable === 'function') renderOutboundHistoryTable();
+
+            alert('Archive ho gaya!\n\nExcel download: ' + built.filename +
+                  '\nDispatch records hatae: ' + archiveOut.length +
+                  '\nInbound records hatae: ' + archiveIn.length +
+                  '\n\nStock me bacha maal safe hai. Damage ko chhua nahi gaya.');
+        } catch (err) {
+            console.error('Archive save failed:', err);
+            alert('Excel download ho gaya, par cloud me archive save nahi hua.\nData delete NAHI kiya gaya.\n\nError: ' +
+                (err && err.message ? err.message : err));
+        }
+    }
+
+    // ================= EMAIL REPORT (jab chahe tab bhejein) =================
+    async function emailCurrentReport() {
+        if (!window.XLSX) { alert('Excel library load nahi hui.'); return; }
+        const config = await getEmailConfig();
+        if (!config.appsScriptUrl || !config.to) {
+            alert('Pehle Email Configuration me To email aur Apps Script Web App URL daaliye.');
+            return;
+        }
+        if (!confirm('Pura report Excel banakar email kar diya jaye?')) return;
+
+        try {
+            const built = buildArchiveWorkbook(getOutboundHistory(), []);
+            const now = new Date();
+            const subject = 'WMS Report - ' + now.toLocaleDateString('en-GB');
+            // Report sirf "To" recipients ko jata hai (CC nahi)
+            const reportConfig = Object.assign({}, config, { cc: '' });
+            await postMailViaAppsScript(reportConfig, {
+                subject: subject,
+                html: buildDispatchEmailHtml({ shopName: 'WMS Report', invoiceNo: subject, items: [], serials: [] }),
+                filename: built.filename,
+                base64: XLSX.write(built.wb, { bookType: 'xlsx', type: 'base64' })
+            });
+            alert('Report email kar diya: ' + config.to);
+        } catch (err) {
+            console.error('Report email failed:', err);
+            alert('Email nahi gaya: ' + (err && err.message ? err.message : err));
+        }
+    }
+
+    const btnRunArchive = document.getElementById('btnRunArchive');
+    if (btnRunArchive) btnRunArchive.addEventListener('click', runArchive);
+
+    const btnEmailReport = document.getElementById('btnEmailReport');
+    if (btnEmailReport) btnEmailReport.addEventListener('click', emailCurrentReport);
+
     // Cloud email configuration: fixed company To/CC recipients.
     const cloudEmailModal = document.getElementById('cloudEmailConfig');
     const cloudEmailTo = document.getElementById('cloudEmailTo');
@@ -10834,9 +11056,6 @@ document.addEventListener('DOMContentLoaded', () => {
             btnSaveCloudEmail.disabled = true;
             cloudEmailStatus.textContent = 'Saving...';
             try {
-                const sIdEl = document.getElementById('cloudEmailServiceId');
-                const tIdEl = document.getElementById('cloudEmailTemplateId');
-                const pKeyEl = document.getElementById('cloudEmailPublicKey');
                 const aUrlEl = document.getElementById('cloudEmailAppsScriptUrl');
                 const appsScriptUrl = (aUrlEl && aUrlEl.value || '').trim();
 
