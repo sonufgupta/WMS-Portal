@@ -6393,22 +6393,8 @@ document.addEventListener('DOMContentLoaded', () => {
         historyData.unshift(logObj);
         saveOutboundHistory(historyData);
 
-        // Queue outbound email for 2 hours after dispatch.
-        if (isFirebaseConnected && db) {
-            const queueEntry = {
-                status: 'pending',
-                dueAt: Date.now() + (2 * 60 * 60 * 1000),
-                createdAt: Date.now(),
-                attempts: 0,
-                dispatch: logObj
-            };
-
-            db.ref('wms_data/dispatch_email_queue')
-                .push(queueEntry)
-                .catch(err => {
-                    console.error('Failed to queue dispatch email:', err);
-                });
-        }
+        // Dispatch email: EmailJS (free, browser se) ya cloud queue (Blaze plan).
+        sendDispatchEmailFree(logObj);
 
         // Auto download Excel immediately
         downloadOutboundLogExcel(logObj);
@@ -10490,6 +10476,87 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+    // ------------------------------------------------------------------
+    // FREE DISPATCH EMAIL (EmailJS) — Cloud Functions/Blaze ki zaroorat nahi.
+    // EmailJS ka free plan: 200 emails/month. Config Firebase ke
+    // wms_data/email_config me save hoti hai.
+    // ------------------------------------------------------------------
+    async function sendDispatchEmailFree(logObj) {
+        let config = {};
+        try {
+            if (isFirebaseConnected && db) {
+                const snap = await db.ref('wms_data/email_config').once('value');
+                config = snap.val() || {};
+            }
+        } catch (cfgErr) {
+            console.warn('Email config read failed:', cfgErr);
+        }
+
+        const serviceId = (config.emailjsServiceId || '').trim();
+        const templateId = (config.emailjsTemplateId || '').trim();
+        const publicKey = (config.emailjsPublicKey || '').trim();
+        const canSendDirect = Boolean(serviceId && templateId && publicKey && config.to && window.emailjs);
+
+        // EmailJS set nahi hai to purana cloud queue (Blaze) use hoga
+        if (!canSendDirect) {
+            if (isFirebaseConnected && db) {
+                db.ref('wms_data/dispatch_email_queue').push({
+                    status: 'pending',
+                    dueAt: Date.now() + (2 * 60 * 60 * 1000),
+                    createdAt: Date.now(),
+                    attempts: 0,
+                    dispatch: logObj
+                }).catch(err => console.error('Failed to queue dispatch email:', err));
+            }
+            return;
+        }
+
+        const items = Array.isArray(logObj.items) ? logObj.items : [];
+        const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
+        const itemsText = items.map(it =>
+            (it.name || it.item || it.productName || 'Item') + ' x ' + (it.quantity || it.qty || 1)
+        ).join('\n');
+        const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || it.qty || 1), 0);
+
+        const params = {
+            to_email: config.to || '',
+            cc_email: config.cc || '',
+            shop_name: logObj.shopName || '',
+            invoice_no: logObj.invoiceNo || logObj.id || '',
+            dispatch_date: logObj.timestamp || '',
+            pincode: logObj.pincode || '',
+            address: logObj.address || '',
+            courier: logObj.courierRecommendation || '',
+            oda_status: logObj.odaStatus || '',
+            items_text: itemsText,
+            total_quantity: totalQty,
+            serials_count: serials.length,
+            serials_text: serials.join('\n')
+        };
+
+        try {
+            if (typeof emailjs.init === 'function') {
+                emailjs.init({ publicKey: publicKey });
+            }
+            await emailjs.send(serviceId, templateId, params);
+            console.log('Dispatch email sent via EmailJS:', params.invoice_no);
+            if (isFirebaseConnected && db) {
+                db.ref('wms_data/dispatch_email_history').push({
+                    status: 'sent',
+                    provider: 'emailjs',
+                    sentAt: Date.now(),
+                    dispatchId: logObj.id,
+                    invoiceNo: logObj.invoiceNo || '',
+                    to: config.to || ''
+                }).catch(() => {});
+            }
+        } catch (mailErr) {
+            console.error('EmailJS send failed:', mailErr);
+            alert('Dispatch email nahi gaya. Excel report download ho gayi hai.\n\nEmailJS error: ' +
+                (mailErr && mailErr.text ? mailErr.text : (mailErr && mailErr.message ? mailErr.message : mailErr)));
+        }
+    }
+
     // Cloud email configuration: fixed company To/CC recipients.
     const cloudEmailModal = document.getElementById('cloudEmailConfig');
     const cloudEmailTo = document.getElementById('cloudEmailTo');
@@ -10509,6 +10576,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         const config = snapshot.val() || {};
                         cloudEmailTo.value = config.to || '';
                         cloudEmailCc.value = config.cc || '';
+                        const sId = document.getElementById('cloudEmailServiceId');
+                        const tId = document.getElementById('cloudEmailTemplateId');
+                        const pKey = document.getElementById('cloudEmailPublicKey');
+                        if (sId) sId.value = config.emailjsServiceId || '';
+                        if (tId) tId.value = config.emailjsTemplateId || '';
+                        if (pKey) pKey.value = config.emailjsPublicKey || '';
                     })
                     .catch(err => {
                         console.error('Email config load failed:', err);
@@ -10546,14 +10619,26 @@ document.addEventListener('DOMContentLoaded', () => {
             btnSaveCloudEmail.disabled = true;
             cloudEmailStatus.textContent = 'Saving...';
             try {
+                const sIdEl = document.getElementById('cloudEmailServiceId');
+                const tIdEl = document.getElementById('cloudEmailTemplateId');
+                const pKeyEl = document.getElementById('cloudEmailPublicKey');
+                const emailjsServiceId = (sIdEl && sIdEl.value || '').trim();
+                const emailjsTemplateId = (tIdEl && tIdEl.value || '').trim();
+                const emailjsPublicKey = (pKeyEl && pKeyEl.value || '').trim();
+
                 await db.ref('wms_data/email_config').update({
                     enabled: true,
                     autoEmailEnabled: true,
                     to: to,
                     cc: cc,
+                    emailjsServiceId: emailjsServiceId,
+                    emailjsTemplateId: emailjsTemplateId,
+                    emailjsPublicKey: emailjsPublicKey,
                     updatedAt: Date.now()
                 });
-                cloudEmailStatus.textContent = 'Configuration saved successfully.';
+                cloudEmailStatus.textContent = emailjsServiceId && emailjsTemplateId && emailjsPublicKey
+                    ? 'Saved. Free EmailJS bhejne ke liye ready hai (200 emails/month).'
+                    : 'Saved. EmailJS fields khaali hain, to cloud queue (Blaze) use hoga.';
             } catch (err) {
                 console.error('Email config save failed:', err);
                 cloudEmailStatus.textContent =
