@@ -240,6 +240,90 @@ document.addEventListener('DOMContentLoaded', () => {
         console.warn("Firebase SDK script not loaded. Running in local-only mode.");
     }
 
+    // ------------------------------------------------------------------
+    // LOGIN GATE — Firebase Authentication (email + password)
+    // Database rules "auth != null" ke saath milkar data ko public se band
+    // karta hai. Login ke baad page reload hota hai, taaki saare DB
+    // listeners authenticated token ke saath attach hon.
+    // ------------------------------------------------------------------
+    let wmsAuth = null;
+    if (window.firebase && typeof firebase.auth === 'function') {
+        try { wmsAuth = firebase.auth(); } catch (authInitErr) { wmsAuth = null; }
+    }
+
+    function wmsShowLoginError(msg) {
+        const box = document.getElementById('loginErrorBox');
+        if (box) { box.textContent = msg; box.style.display = 'block'; }
+    }
+
+    function wmsWireLoginScreen() {
+        const overlay = document.getElementById('loginOverlay');
+        if (overlay) overlay.style.display = 'flex';
+        const form = document.getElementById('loginForm');
+        const btn = document.getElementById('btnLoginSubmit');
+        const emailEl = document.getElementById('loginEmail');
+        const passEl = document.getElementById('loginPassword');
+        const forgotBtn = document.getElementById('btnForgotPassword');
+
+        async function doLogin(e) {
+            if (e && e.preventDefault) e.preventDefault();
+            const email = ((emailEl && emailEl.value) || '').trim();
+            const pass = (passEl && passEl.value) || '';
+            if (!email || !pass) { wmsShowLoginError('Email aur password dono bhariye.'); return; }
+            if (!wmsAuth) { wmsShowLoginError('Firebase Auth load nahi hua. Internet check kariye.'); return; }
+            if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+            try {
+                await wmsAuth.signInWithEmailAndPassword(email, pass);
+                window.location.reload();
+            } catch (err) {
+                const code = (err && err.code) ? err.code : '';
+                let msg = 'Login fail ho gaya.';
+                if (code === 'auth/invalid-email') msg = 'Email galat format me hai.';
+                else if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') msg = 'Email ya password galat hai.';
+                else if (code === 'auth/too-many-requests') msg = 'Bahut baar galat koshish hui. Thodi der baad try kariye.';
+                else if (code === 'auth/network-request-failed') msg = 'Network problem. Internet check kariye.';
+                else if (code === 'auth/operation-not-allowed') msg = 'Firebase console me Email/Password sign-in enable nahi hai.';
+                else if (code === 'auth/unauthorized-domain') msg = 'Ye domain Firebase console me authorized nahi hai.';
+                wmsShowLoginError(msg + (code ? ' (' + code + ')' : ''));
+                if (btn) { btn.disabled = false; btn.textContent = 'Sign In'; }
+            }
+        }
+
+        if (form) form.addEventListener('submit', doLogin);
+        else if (btn) btn.addEventListener('click', doLogin);
+
+        if (forgotBtn) {
+            forgotBtn.addEventListener('click', async () => {
+                const email = ((emailEl && emailEl.value) || '').trim();
+                if (!email) { wmsShowLoginError('Pehle apna email likhiye, phir "Password bhool gaye" dabaiye.'); return; }
+                try {
+                    await wmsAuth.sendPasswordResetEmail(email);
+                    wmsShowLoginError('Reset link bhej diya hai: ' + email);
+                } catch (err) {
+                    wmsShowLoginError('Reset email nahi gaya. Email check kariye.');
+                }
+            });
+        }
+    }
+
+    if (wmsAuth && !wmsAuth.currentUser) {
+        wmsWireLoginScreen();
+        return; // login tak koi DB listener nahi lagega; login ke baad reload
+    }
+
+    // Sign-out button (header)
+    const btnSignOut = document.getElementById('btnSignOut');
+    if (btnSignOut) {
+        btnSignOut.addEventListener('click', () => {
+            if (!confirm('Sign out karna hai?')) return;
+            if (wmsAuth) {
+                wmsAuth.signOut().then(() => window.location.reload()).catch(() => window.location.reload());
+            } else {
+                window.location.reload();
+            }
+        });
+    }
+
     function firebaseSet(node, data) {
         if (isFirebaseConnected && db) {
             try {

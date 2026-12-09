@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#4f46e5">
-    <link rel="stylesheet" href="style.css?v=2026-12-09b">
+    <link rel="stylesheet" href="style.css?v=2026-12-09c">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
@@ -247,6 +247,11 @@
                     <div class="header-widget" id="headerClockWidget">
                         00:00:00
                     </div>
+                    <button class="theme-btn" id="btnSignOut" title="Sign out" aria-label="Sign Out">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                    </button>
                     <button class="theme-btn" id="themeTogglerButton" aria-label="Toggle Theme Mode">
                         <!-- Sun Icon for Light Mode -->
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" id="themeSunIcon">
@@ -1620,6 +1625,30 @@
         </div>
     </div>
 
+    <!-- LOGIN OVERLAY (Firebase Authentication) -->
+    <div id="loginOverlay" style="display:none; position:fixed; inset:0; z-index:9999998; background:var(--bg-primary); align-items:center; justify-content:center; padding:20px; box-sizing:border-box;">
+        <form id="loginForm" class="login-card" autocomplete="on">
+            <div class="login-brand">
+                <div class="logo-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                    </svg>
+                </div>
+                <div>
+                    <h1>WMS Portal</h1>
+                    <p>Warehouse Management System</p>
+                </div>
+            </div>
+            <label for="loginEmail">Email</label>
+            <input type="email" id="loginEmail" name="email" autocomplete="username" placeholder="you@company.com" required>
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="Your password" required>
+            <div id="loginErrorBox" class="login-error" style="display:none;"></div>
+            <button type="submit" id="btnLoginSubmit" class="btn-primary">Sign In</button>
+            <button type="button" id="btnForgotPassword" class="btn-secondary-link">Password bhool gaye?</button>
+        </form>
+    </div>
+
     <!-- Access Authorization Lock Screen Overlay -->
     <div id="accessLockOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg-card); z-index: 9999999; justify-content: center; align-items: center; padding: 24px; box-sizing: border-box;">
         <div style="max-width: 480px; width: 100%; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 32px; box-shadow: 0 12px 36px rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 20px;">
@@ -1739,9 +1768,10 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-check-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
     <!-- PDF.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js" defer></script>
-    <script src="app.js?v=2026-12-09a" defer></script>
+    <script src="app.js?v=2026-12-09c" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">
