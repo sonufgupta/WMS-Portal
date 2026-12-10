@@ -2857,7 +2857,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activeSession) {
                 // If there's an active session on another device, click acts as Join Session prompt
                 const pwd = prompt('Enter passcode (2026) to join the active Inbound session:');
-                if (pwd === '2026') {
+                if (pwd === '2026' || pwd === '1998') {
                     localStorage.setItem('wms_inbound_joined', 'true');
                     restoreSessionState();
                 } else {
@@ -2874,7 +2874,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnJoinInboundSession) {
         btnJoinInboundSession.addEventListener('click', () => {
             const pwd = prompt('Enter passcode (2026) to join the active Inbound session:');
-            if (pwd === '2026') {
+            if (pwd === '2026' || pwd === '1998') {
                 localStorage.setItem('wms_inbound_joined', 'true');
                 restoreSessionState();
             } else {
@@ -2971,8 +2971,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 deleteBtn.addEventListener('click', (e) => {
                     e.stopPropagation(); // Avoid triggering trigger toggle or selection click
 
-                    const pwd = prompt(`Enter password to delete item "${item}":`);
-                    if (pwd === '2026') {
+                    const pwd = prompt(`Item "${item}" delete karne ke liye password (1998 ya 2026):`);
+                    if (pwd === '2026' || pwd === '1998') {
                         inboundItems = inboundItems.filter(i => i !== item);
                         saveInboundItems();
                         renderDropdownItems();
@@ -3350,7 +3350,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
 
                         const pwd = prompt(`Enter password to delete "${item.name}" from active session:`);
-                        if (pwd === '2026') {
+                        if (pwd === '2026' || pwd === '1998') {
                             // 1. Remove product item
                             activeSession.items = activeSession.items.filter(i => i.name !== item.name);
 
@@ -4122,8 +4122,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (deleteBtn) {
                 deleteBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const pwd = prompt(`Enter password to delete item "${item}":`);
-                    if (pwd === '2026') {
+                    const pwd = prompt(`Item "${item}" delete karne ke liye password (1998 ya 2026):`);
+                    if (pwd === '2026' || pwd === '1998') {
                         inboundItems = inboundItems.filter(i => i !== item);
                         saveInboundItems();
                         renderDropdownItems();
@@ -4703,7 +4703,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activeOutboundSession) {
                 // Click acts as Join Session prompt
                 const pwd = prompt('Enter passcode (2026) to join the active Outbound session:');
-                if (pwd === '2026') {
+                if (pwd === '2026' || pwd === '1998') {
                     localStorage.setItem('wms_outbound_joined', 'true');
                     restoreOutboundSessionState();
                 } else {
@@ -4756,7 +4756,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnJoinOutboundSession) {
         btnJoinOutboundSession.addEventListener('click', () => {
             const pwd = prompt('Enter passcode (2026) to join the active Outbound session:');
-            if (pwd === '2026') {
+            if (pwd === '2026' || pwd === '1998') {
                 localStorage.setItem('wms_outbound_joined', 'true');
                 restoreOutboundSessionState();
             } else {
@@ -6211,7 +6211,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         e.stopPropagation();
 
                         const pwd = prompt(`Enter password to authorize adding a new SKU pattern structure (e.g. 2026):`);
-                        if (pwd === '2026') {
+                        if (pwd === '2026' || pwd === '1998') {
                             const refSerial = prompt(`Scan or enter a reference serial number representing the new SKU format for "${item.name}":`);
                             if (refSerial) {
                                 const cleanRef = refSerial.trim();
