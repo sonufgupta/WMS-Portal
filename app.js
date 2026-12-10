@@ -1748,6 +1748,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (!skuWarningModal) return;
 
+        // Purane warning ka data clear karo — warna pichhla serial (DETECTED SERIAL)
+        // naye warning me chipka reh jata hai.
+        const staleExtraRow = document.getElementById('warningExtraRow');
+        if (staleExtraRow) staleExtraRow.style.display = 'none';
+        const staleExtraSerial = document.getElementById('warningExtraSerial');
+        if (staleExtraSerial) staleExtraSerial.textContent = '';
+        const staleConfirmBox = document.getElementById('warningModalInputContainer');
+        if (staleConfirmBox) staleConfirmBox.style.display = 'none';
+        const staleConfirmInput = document.getElementById('warningModalConfirmInput');
+        if (staleConfirmInput) {
+            staleConfirmInput.value = '';
+            staleConfirmInput.onkeydown = null;
+        }
+
         const modalContainer = skuWarningModal.querySelector('.modal-card');
         const modalHeader = skuWarningModal.querySelector('.modal-header');
         const rejectBtn = document.getElementById('rejectScanBtn');
