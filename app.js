@@ -2102,7 +2102,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 clearTimeout(deletedSerialDismissTimer);
                                 deletedSerialDismissTimer = null;
                             }
-                            refocusOutboundInput();
+                            clearScanInputAfterAlert();
                             return;
                         }
 
@@ -4255,6 +4255,30 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Alert (warning popup) band hote hi scan box khaali kar do aur focus wapas
+    // scan input par le aao, taaki operator ko purana serial text manually delete
+    // na karna pade - dismiss ke baad seedha agla barcode scan ho sake.
+    function clearScanInputAfterAlert() {
+        try {
+            // Warning modal ke andar ka scan-to-confirm box bhi saaf karo
+            if (warningModalConfirmInput) {
+                warningModalConfirmInput.value = '';
+                warningModalConfirmInput.onkeydown = null;
+            }
+            if (activeOutboundSession && outboundUnifiedSerialInput) {
+                outboundUnifiedSerialInput.value = '';
+                outboundUnifiedSerialInput.focus();
+                return;
+            }
+            if (unifiedSerialInput) {
+                unifiedSerialInput.value = '';
+                unifiedSerialInput.focus();
+            }
+        } catch (e) {
+            console.warn('Scan input clear failed:', e);
+        }
+    }
+
     // --- SKU Warning Reject Modal Actions ---
     if (rejectScanBtn && skuWarningModal) {
         rejectScanBtn.addEventListener('click', () => {
@@ -4264,13 +4288,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 clearTimeout(deletedSerialDismissTimer);
                 deletedSerialDismissTimer = null;
             }
-            // Clear incorrect scan and refocus correct input
-            if (activeOutboundSession) {
-                refocusOutboundInput();
-            } else if (unifiedSerialInput) {
-                unifiedSerialInput.value = '';
-                unifiedSerialInput.focus();
-            }
+            // Purana scan text hata do + input focus karo
+            clearScanInputAfterAlert();
         });    }
 
     if (allowLengthBtn && skuWarningModal) {
@@ -5281,9 +5300,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 resolveActiveLiveAlert('auto-dismissed');
                 skuWarningModal.classList.remove('active');
                 deletedSerialDismissTimer = null;
-                if (activeOutboundSession) {
-                    refocusOutboundInput();
-                }
+                // Auto-dismiss ke baad bhi scan box khaali
+                clearScanInputAfterAlert();
             }, 5000);
             return false;
         }
@@ -8831,6 +8849,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const note = document.getElementById('liveAlertOriginNote');
         if (note) { note.style.display = 'none'; note.textContent = ''; }
         if (rejectScanBtn) rejectScanBtn.textContent = 'Reject & Dismiss Scan';
+        // Alert kisi bhi device se dismiss hua ho, is device ka scan box bhi
+        // khaali ho jaye taaki seedha agla scan kiya ja sake.
+        clearScanInputAfterAlert();
         setTimeout(showNextQueuedLiveAlert, 350);
     }
 
