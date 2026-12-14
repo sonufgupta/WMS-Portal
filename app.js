@@ -6770,30 +6770,66 @@ document.addEventListener('DOMContentLoaded', () => {
                 const logItem = getOutboundHistory().find(item => item.id === logId);
                 if (!logItem) { alert('Dispatch record not found.'); return; }
                 if (!isFirebaseConnected || !db) { alert('Firebase is not connected.'); return; }
-                if (!confirm('Queue email now for ' + (logItem.shopName || 'dispatch') + ' / ' + (logItem.invoiceNo || logItem.id) + '?')) return;
+                const emailNowLabel = (logItem.shopName || 'dispatch') + ' / ' + (logItem.invoiceNo || logItem.id);
                 const btnText = emailNowBtn.textContent;
                 emailNowBtn.disabled = true;
-                emailNowBtn.textContent = 'Queuing...';
+                emailNowBtn.textContent = 'Sending...';
                 (async () => {
                     try {
+                        // Pehle pata karo ye dispatch ka mail pehle ja chuka hai ya nahi
+                        let alreadySent = false;
+                        try {
+                            const hs = await db.ref('wms_data/dispatch_email_history').once('value');
+                            alreadySent = Object.values(hs.val() || {}).some(x =>
+                                x && x.status === 'sent' && String(x.dispatchId || '') === String(logId));
+                        } catch (histErr) {
+                            console.warn('Email history check failed:', histErr);
+                        }
+
+                        // Email Now = jab man ho tab bhejo. Pehle bheja ho to sirf ek
+                        // confirm aur phir dobara bhej do (koi block nahi).
+                        const askMsg = alreadySent
+                            ? 'Is dispatch ka email PEHLE BHEJA JA CHUKA hai:\n\n' + emailNowLabel + '\n\nPhir bhi dobara bhejna hai?'
+                            : 'Email bhejna hai?\n\n' + emailNowLabel;
+                        if (!confirm(askMsg)) return;
+
+                        const config = await getEmailConfig();
+
+                        // 1) Apps Script set hai -> turant bhejo (queue/duplicate check ke bina)
+                        if (config.appsScriptUrl && config.to) {
+                            const built = buildOutboundWorkbookBase64(logItem);
+                            await postMailViaAppsScript(config, {
+                                subject: 'Outbound Dispatch: ' + (logItem.shopName || '') + ' - ' + (logItem.invoiceNo || logItem.id || ''),
+                                html: buildDispatchEmailHtml(logItem),
+                                filename: built.filename,
+                                base64: built.base64
+                            });
+                            db.ref('wms_data/dispatch_email_history').push({
+                                status: 'sent', provider: 'apps_script', kind: 'outbound',
+                                sentAt: Date.now(), dispatchId: logItem.id,
+                                invoiceNo: logItem.invoiceNo || '', to: config.to || '',
+                                manual: true, resend: alreadySent
+                            }).catch(() => {});
+                            alert(alreadySent
+                                ? 'Email dobara bhej diya gaya (Apps Script se).'
+                                : 'Email bhej diya gaya (Apps Script se).');
+                            return;
+                        }
+
+                        // 2) Apps Script set nahi hai -> purana cloud queue
                         const ref = db.ref('wms_data/dispatch_email_queue');
                         const snap = await ref.once('value');
                         const queue = snap.val() || {};
                         const matches = Object.entries(queue).filter(([k,j]) => j && String((j.dispatch || j.log || {}).id || '') === String(logId));
-                        if (matches.some(([k,j]) => j.status === 'sent')) { alert('Email already sent.'); return; }
                         if (matches.some(([k,j]) => j.status === 'processing')) { alert('Email is already processing.'); return; }
                         const pending = matches.find(([k,j]) => j.status === 'pending');
                         if (pending) {
-                            await ref.child(pending[0]).update({dueAt:Date.now(),manualRequested:true,manualRequestedAt:Date.now()});
-                        } else if (matches.length) {
-                            alert('Existing queue item is not pending; check its status.'); return;
+                            await ref.child(pending[0]).update({dueAt:Date.now(),manualRequested:true,manualRequestedAt:Date.now(),forceResend:true});
                         } else {
-                            const hs = await db.ref('wms_data/dispatch_email_history').once('value');
-                            if (Object.values(hs.val() || {}).some(x => x && x.status === 'sent' && String(x.dispatchId || '') === String(logId))) { alert('Email already sent.'); return; }
-                            await ref.push({status:'pending',dueAt:Date.now(),createdAt:Date.now(),attempts:0,manualRequested:true,dispatch:logItem});
+                            await ref.push({status:'pending',dueAt:Date.now(),createdAt:Date.now(),attempts:0,manualRequested:true,forceResend:true,dispatch:logItem});
                         }
-                        alert('Email queued. Processing may take up to one minute.');
-                    } catch (err) { console.error(err); alert('Queue failed: ' + (err.message || err)); }
+                        alert('Email queue me daal diya. Apps Script URL set karo to mail turant jayega, warna cloud function 1 minute me bhejega.');
+                    } catch (err) { console.error(err); alert('Email failed: ' + (err.message || err)); }
                     finally { emailNowBtn.disabled = false; emailNowBtn.textContent = btnText; }
                 })();
                 return;
