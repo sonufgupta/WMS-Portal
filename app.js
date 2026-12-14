@@ -10982,17 +10982,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const totalBoxes = Object.keys(boxSet).length;
 
-        // Sirf wahi rows jo mail me chahiye (Courier Recommendation / Dispatch ID nahi)
+        // Sirf wahi rows jo mail me chahiye (Address / Courier Recommendation /
+        // Dispatch ID jaan-boojh kar nahi bheje jaate)
         const rows = [
             ['Shop / Vendor', logObj.shopName || '-'],
             ['Invoice / SO No.', logObj.invoiceNo || logObj.id || '-'],
             ['PIN Code', logObj.pincode || '-'],
-            ['Address', logObj.address || '-'],
             ['ODA Status', logObj.odaStatus || '-']
         ];
 
         let html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">';
-        html += '<p style="margin:0 0 14px;font-weight:700;font-size:16px;">WMS Outbound Dispatch Details</p>';
+        html += '<p style="margin:0 0 14px;font-weight:700;font-size:16px;">Mumbai Branch Outbound Dispatch Details</p>';
 
         // 1) Basic details
         html += '<table style="border-collapse:collapse;width:100%;max-width:700px;margin:0 0 14px;">';
@@ -11011,14 +11011,12 @@ document.addEventListener('DOMContentLoaded', () => {
             html += '<tr style="background:#f3f4f6;">' +
                 '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Courier</th>' +
                 '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Status</th>' +
-                '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Remark</th>' +
                 '</tr>';
             odaList.forEach(function (c) {
                 const isOda = c && c.isOda === true;
                 html += '<tr>' +
                     '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + esc(c && c.courier ? c.courier : 'Courier') + '</td>' +
                     '<td style="padding:6px 10px;border:1px solid #e5e7eb;font-weight:700;color:' + (isOda ? '#dc2626' : '#059669') + ';">' + (isOda ? 'ODA' : 'Normal') + '</td>' +
-                    '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + esc(c && c.remark ? c.remark : '-') + '</td>' +
                     '</tr>';
             });
             html += '</table>';
@@ -11201,7 +11199,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const items = Array.isArray(logObj.items) ? logObj.items : [];
         const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
         let html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">';
-        html += '<p style="margin:0 0 14px;font-weight:700;">WMS Inbound Receipt Details</p>';
+        html += '<p style="margin:0 0 14px;font-weight:700;">Mumbai Branch Inbound Receipt Details</p>';
         html += '<div style="margin:0 0 6px;"><b>Vehicle:</b> ' + (logObj.vehicle || '-') + '</div>';
         html += '<div style="margin:0 0 6px;"><b>Date / Time:</b> ' + (logObj.timestamp || '-') + '</div>';
         html += '<div style="margin:0 0 6px;"><b>Total PCs:</b> ' + (logObj.count || 0) + '</div>';
@@ -11305,7 +11303,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const now = new Date();
         const stamp = now.toISOString().slice(0, 10).replace(/-/g, '_');
-        return { wb: wb, filename: 'WMS_ARCHIVE_' + stamp + '.xlsx' };
+        return { wb: wb, filename: 'MUMBAI_BRANCH_ARCHIVE_' + stamp + '.xlsx' };
     }
 
     async function runArchive() {
@@ -11419,12 +11417,12 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const built = buildArchiveWorkbook(getOutboundHistory(), []);
             const now = new Date();
-            const subject = 'WMS Report - ' + now.toLocaleDateString('en-GB');
+            const subject = 'Mumbai Branch Report - ' + now.toLocaleDateString('en-GB');
             // Report sirf "To" recipients ko jata hai (CC nahi)
             const reportConfig = Object.assign({}, config, { cc: '' });
             await postMailViaAppsScript(reportConfig, {
                 subject: subject,
-                html: buildDispatchEmailHtml({ shopName: 'WMS Report', invoiceNo: subject, items: [], serials: [] }),
+                html: buildDispatchEmailHtml({ shopName: 'Mumbai Branch', invoiceNo: subject, items: [], serials: [] }),
                 filename: built.filename,
                 base64: XLSX.write(built.wb, { bookType: 'xlsx', type: 'base64' })
             });
