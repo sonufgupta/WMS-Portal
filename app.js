@@ -1143,7 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'product_weights', 'deleted_serials', 'damage_records', 'oda_records',
         'active_inbound_session', 'active_outbound_session',
         'dispatch_email_queue', 'dispatch_email_history', 'email_config',
-        'devices', 'speak_event'
+        'devices', 'speak_event', 'live_alerts'
     ];
 
     function clearAllLocalWmsData() {
@@ -1728,6 +1728,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function saveActiveSession() {
         if (activeSession) {
+            // Unique session id so live alerts can be scoped to one inbound session
+            if (!activeSession.sessionId) {
+                activeSession.sessionId = 'IN-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+            }
             localStorage.setItem('wms_active_inbound_session', JSON.stringify(activeSession));
             firebaseSet('active_inbound_session', activeSession);
         } else {
@@ -1739,6 +1743,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Custom Warning Modal triggers
     function showScanWarning(type, expected, scanned, isSameProductLengthError) {
+        // Publish this warning to the cloud so every device joined to the same
+        // session shows the exact same popup (skipped when rendering a remote alert).
+        if (!isApplyingRemoteAlert) {
+            registerLiveAlert('scan', {
+                scanType: type,
+                expected: expected,
+                scanned: scanned,
+                isSameProductLengthError: !!isSameProductLengthError
+            });
+        }
         if (type === 'duplicate' || type === 'duplicate-seq' || type === 'duplicate-batch') {
             triggerSpeak("duplicate scan");
         } else if (type === 'sku') {
@@ -1874,10 +1888,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         skuWarningModal.classList.add('active');
+        applyRemoteAlertRestrictions();
     }
 
     // Generic SKU Warning Modal for Outbound Workstation
     function showSkuWarningModal(title, desc, expectedLabel, expectedVal, scannedLabel, scannedVal, showAllowLengthBtn, showAddBtn, extraVal) {
+        // Publish this warning to the cloud so every device joined to the same
+        // session shows the exact same popup (skipped when rendering a remote alert).
+        if (!isApplyingRemoteAlert) {
+            registerLiveAlert('sku', {
+                title: title,
+                desc: desc,
+                expectedLabel: expectedLabel,
+                expectedVal: expectedVal,
+                scannedLabel: scannedLabel,
+                scannedVal: scannedVal,
+                showAllowLengthBtn: !!showAllowLengthBtn,
+                showAddBtn: !!showAddBtn,
+                extraVal: extraVal || ''
+            });
+        }
         if (title.includes('Deleted')) {
             triggerSpeak("deleted serial");
         } else if (title.includes('Already Dispatched')) {
@@ -2066,6 +2096,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         // 1. Check for reject scan gesture (scanning the same detected serial while in Step 1)
                         if (sequenceStep === 1 && val === detectedSerial) {
+                            resolveActiveLiveAlert('dismissed');
                             skuWarningModal.classList.remove('active');
                             if (deletedSerialDismissTimer) {
                                 clearTimeout(deletedSerialDismissTimer);
@@ -2113,6 +2144,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         skuWarningModal.classList.add('active');
+        applyRemoteAlertRestrictions();
     }
 
     function saveHistory(historyData) {
@@ -4226,6 +4258,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- SKU Warning Reject Modal Actions ---
     if (rejectScanBtn && skuWarningModal) {
         rejectScanBtn.addEventListener('click', () => {
+            resolveActiveLiveAlert('dismissed');
             skuWarningModal.classList.remove('active');
             if (deletedSerialDismissTimer) {
                 clearTimeout(deletedSerialDismissTimer);
@@ -4244,6 +4277,7 @@ document.addEventListener('DOMContentLoaded', () => {
         allowLengthBtn.addEventListener('click', () => {
             const pwd = prompt("SKU pattern save karne ke liye password daaliye (1998 ya 2026):");
             if (pwd === '2026' || pwd === '1998') {
+                resolveActiveLiveAlert('accepted');
                 skuWarningModal.classList.remove('active');
 
                 // Inbound recovery
@@ -4333,6 +4367,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (warningAddProductBtn && skuWarningModal) {
         warningAddProductBtn.addEventListener('click', () => {
+            resolveActiveLiveAlert('accepted');
             skuWarningModal.classList.remove('active');
 
             // Outbound recovery & add product
@@ -4582,6 +4617,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Outbound state storage and management
     function saveActiveOutboundSession() {
         if (activeOutboundSession) {
+            // Unique session id so live alerts can be scoped to one outbound session
+            if (!activeOutboundSession.sessionId) {
+                activeOutboundSession.sessionId = 'OUT-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+            }
             localStorage.setItem('wms_active_outbound_session', JSON.stringify(activeOutboundSession));
             firebaseSet('active_outbound_session', activeOutboundSession);
         } else {
@@ -5239,6 +5278,7 @@ document.addEventListener('DOMContentLoaded', () => {
             );
 
             deletedSerialDismissTimer = setTimeout(() => {
+                resolveActiveLiveAlert('auto-dismissed');
                 skuWarningModal.classList.remove('active');
                 deletedSerialDismissTimer = null;
                 if (activeOutboundSession) {
@@ -8603,11 +8643,229 @@ document.addEventListener('DOMContentLoaded', () => {
         try { window.localStorage.setItem(key, String(value)); } catch (e) {}
     }
 
+    // ═════════════════════════════════════════════════════════════════════
+    // CROSS-DEVICE LIVE ALERTS
+    // Ek hi session me joined sabhi devices pe wahi popup dikhta hai.
+    // Accept / Dismiss kisi bhi device se -> sabhi devices pe band.
+    // ═════════════════════════════════════════════════════════════════════
+    const LIVE_ALERTS_NODE = 'wms_data/live_alerts';
+    const LIVE_ALERT_MAX_AGE_MS = 10 * 60 * 1000;   // 10 min se purana alert ignore
+    const LIVE_ALERT_TTL_MS = 2 * 60 * 1000;        // resolved alert 2 min baad cloud se delete
+    let isApplyingRemoteAlert = false;              // true = yeh popup cloud se aa raha hai
+    let activeLiveAlertId = null;                   // is device pe khula hua alert
+    let liveAlertOriginDevice = '';                 // alert kis device ne bheja
+    let liveAlertQueue = [];                        // jab ek modal pehle se khula ho
+
+    function getLiveAlertSessionContext() {
+        if (activeSession) {
+            return { type: 'inbound', id: activeSession.sessionId || '' };
+        }
+        if (activeOutboundSession) {
+            return { type: 'outbound', id: activeOutboundSession.sessionId || '' };
+        }
+        return null;
+    }
+
+    function isDeviceInLiveSession(sessionType, sessionId) {
+        if (sessionType === 'inbound') {
+            if (!activeSession) return false;
+            if (localStorage.getItem('wms_inbound_joined') !== 'true') return false;
+            if (sessionId && activeSession.sessionId && activeSession.sessionId !== sessionId) return false;
+            return true;
+        }
+        if (sessionType === 'outbound') {
+            if (!activeOutboundSession) return false;
+            if (localStorage.getItem('wms_outbound_joined') !== 'true') return false;
+            if (sessionId && activeOutboundSession.sessionId && activeOutboundSession.sessionId !== sessionId) return false;
+            return true;
+        }
+        return false;
+    }
+
+    // Alert ko cloud me daal do. Baaki devices listener se utha lenge.
+    function registerLiveAlert(kind, payload) {
+        // Pehle wala alert ab replace ho raha hai -> use resolved mark karo
+        if (activeLiveAlertId) {
+            resolveLiveAlertById(activeLiveAlertId, 'replaced');
+            activeLiveAlertId = null;
+        }
+        const ctx = getLiveAlertSessionContext();
+        if (!ctx) return null;                       // koi active session nahi
+        if (!isFirebaseConnected || !db) return null; // offline -> sirf local popup
+
+        const alertId = 'AL-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+        const data = Object.assign({}, payload, {
+            alertId: alertId,
+            kind: kind,
+            sessionType: ctx.type,
+            sessionId: ctx.id,
+            originDeviceId: deviceId,
+            createdAt: Date.now(),
+            status: 'pending',
+            resolvedAction: '',
+            resolvedBy: '',
+            resolvedAt: 0
+        });
+        activeLiveAlertId = alertId;
+        try {
+            db.ref(LIVE_ALERTS_NODE + '/' + alertId).set(data).catch(err => {
+                console.warn('Live alert publish failed:', err);
+            });
+        } catch (e) {
+            console.warn('Live alert publish exception:', e);
+        }
+        return alertId;
+    }
+
+    function resolveLiveAlertById(alertId, action) {
+        if (!alertId || !isFirebaseConnected || !db) return;
+        try {
+            db.ref(LIVE_ALERTS_NODE + '/' + alertId).update({
+                status: 'resolved',
+                resolvedAction: action || 'dismissed',
+                resolvedBy: deviceId,
+                resolvedAt: Date.now()
+            }).catch(err => console.warn('Live alert resolve failed:', err));
+            // Thodi der baad node hata do taaki DB saaf rahe
+            setTimeout(() => {
+                try { db.ref(LIVE_ALERTS_NODE + '/' + alertId).remove(); } catch (e) {}
+            }, LIVE_ALERT_TTL_MS);
+        } catch (e) {}
+    }
+
+    // Kisi bhi device se Accept / Dismiss hone par yeh chalta hai
+    function resolveActiveLiveAlert(action) {
+        const id = activeLiveAlertId;
+        activeLiveAlertId = null;
+        liveAlertOriginDevice = '';
+        const note = document.getElementById('liveAlertOriginNote');
+        if (note) { note.style.display = 'none'; note.textContent = ''; }
+        if (rejectScanBtn) rejectScanBtn.textContent = 'Reject & Dismiss Scan';
+        if (id) resolveLiveAlertById(id, action || 'dismissed');
+        // Is device pe queue me pade remote alerts ko aage badhao
+        setTimeout(showNextQueuedLiveAlert, 350);
+    }
+
+    // Remote popup pe destructive buttons hide + "live from device" note dikhao
+    function applyRemoteAlertRestrictions() {
+        const note = document.getElementById('liveAlertOriginNote');
+        if (!isApplyingRemoteAlert) {
+            if (note) { note.style.display = 'none'; note.textContent = ''; }
+            return;
+        }
+        if (allowLengthBtn) allowLengthBtn.style.display = 'none';
+        if (warningAddProductBtn) warningAddProductBtn.style.display = 'none';
+        const inputContainer = document.getElementById('warningModalInputContainer');
+        if (inputContainer) inputContainer.style.display = 'none';
+        if (rejectScanBtn) rejectScanBtn.textContent = 'Dismiss (All Devices)';
+        if (note) {
+            note.style.display = 'block';
+            note.textContent = 'LIVE ALERT from ' + (liveAlertOriginDevice || 'another device') +
+                ' — Allow / Add action sirf usi device par ho sakta hai';
+        }
+    }
+
+    function showLiveAlert(alert) {
+        if (!alert || !alert.alertId) return;
+        liveAlertOriginDevice = alert.originDeviceId || '';
+        activeLiveAlertId = alert.alertId;
+        isApplyingRemoteAlert = true;
+        try {
+            if (alert.kind === 'scan') {
+                showScanWarning(alert.scanType, alert.expected, alert.scanned, !!alert.isSameProductLengthError);
+            } else if (alert.kind === 'sku') {
+                showSkuWarningModal(
+                    alert.title, alert.desc, alert.expectedLabel, alert.expectedVal,
+                    alert.scannedLabel, alert.scannedVal,
+                    !!alert.showAllowLengthBtn, !!alert.showAddBtn, alert.extraVal || ''
+                );
+            }
+        } catch (e) {
+            console.warn('Live alert render failed:', e);
+        } finally {
+            isApplyingRemoteAlert = false;
+        }
+        // NOTE: restrictions already lagayi ja chuki hain show* ke andar
+        // (jab isApplyingRemoteAlert true tha). Yahan dobara call karne se
+        // note hide ho jata tha, isliye yahan kuch nahi karte.
+    }
+
+    function renderRemoteLiveAlert(alert) {
+        if (!alert || !alert.alertId) return;
+        if (alert.status !== 'pending') return;
+        if (alert.originDeviceId === deviceId) return;                 // apna hi alert, local render ho chuka
+        if (!isDeviceInLiveSession(alert.sessionType, alert.sessionId)) return;
+        if (alert.createdAt && (Date.now() - alert.createdAt) > LIVE_ALERT_MAX_AGE_MS) return;
+
+        // Koi doosra modal pehle se khula hai -> queue me daal do
+        if (skuWarningModal && skuWarningModal.classList.contains('active')) {
+            if (activeLiveAlertId !== alert.alertId &&
+                !liveAlertQueue.some(a => a.alertId === alert.alertId)) {
+                liveAlertQueue.push(alert);
+            }
+            return;
+        }
+        showLiveAlert(alert);
+    }
+
+    function showNextQueuedLiveAlert() {
+        if (!liveAlertQueue.length) return;
+        if (skuWarningModal && skuWarningModal.classList.contains('active')) return;
+        const next = liveAlertQueue.shift();
+        showLiveAlert(next);
+    }
+
+    function handleResolvedLiveAlert(alert) {
+        if (!alert || !alert.alertId) return;
+        liveAlertQueue = liveAlertQueue.filter(a => a.alertId !== alert.alertId);
+        if (alert.alertId !== activeLiveAlertId) return;
+
+        // Kisi bhi device ne resolve kiya -> yahan bhi band karo
+        if (skuWarningModal) skuWarningModal.classList.remove('active');
+        if (deletedSerialDismissTimer) {
+            clearTimeout(deletedSerialDismissTimer);
+            deletedSerialDismissTimer = null;
+        }
+        activeLiveAlertId = null;
+        liveAlertOriginDevice = '';
+        const note = document.getElementById('liveAlertOriginNote');
+        if (note) { note.style.display = 'none'; note.textContent = ''; }
+        if (rejectScanBtn) rejectScanBtn.textContent = 'Reject & Dismiss Scan';
+        setTimeout(showNextQueuedLiveAlert, 350);
+    }
+
+    function bindLiveAlertListener() {
+        if (!isFirebaseConnected || !db) return;
+        try {
+            const liveRef = db.ref(LIVE_ALERTS_NODE).limitToLast(20);
+            liveRef.on('child_added', (snap) => {
+                const alert = snap.val();
+                if (!alert) return;
+                if (alert.status === 'resolved') { handleResolvedLiveAlert(alert); return; }
+                // Bahut purane pending alerts saaf kar do
+                if (alert.createdAt && (Date.now() - alert.createdAt) > LIVE_ALERT_MAX_AGE_MS) {
+                    try { snap.ref.remove(); } catch (e) {}
+                    return;
+                }
+                renderRemoteLiveAlert(alert);
+            });
+            liveRef.on('child_changed', (snap) => {
+                const alert = snap.val();
+                if (!alert) return;
+                if (alert.status === 'resolved') { handleResolvedLiveAlert(alert); return; }
+                renderRemoteLiveAlert(alert);
+            });
+        } catch (e) {
+            console.warn('Live alert listener failed:', e);
+        }
+    }
+
     let deviceId = getPersistentSetting('wms_device_id');
     if (!deviceId) {
         deviceId = 'DEV-' + Math.floor(1000 + Math.random() * 9000);
         setPersistentSetting('wms_device_id', deviceId);
     }
+    bindLiveAlertListener();
 
     // --- Real-time speech synthesis notification helpers ---
     // Speaker defaults ON for each active WMS device unless the user explicitly mutes it.
@@ -8677,6 +8935,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function triggerSpeak(text) {
+        // A mirrored alert already produced its speak_event on the origin device,
+        // so a device rendering the remote popup must stay silent.
+        if (isApplyingRemoteAlert) return;
         if (isFirebaseConnected && db) {
             db.ref('wms_data/speak_event').set({
                 text: text,
