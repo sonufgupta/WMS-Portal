@@ -10958,33 +10958,116 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     // Purane dispatch mail jaisa HTML body
+    // Outbound dispatch email body: details + ODA courier status + items (name & qty)
+    // + totals (total pcs, total boxes, total weight). Sab inline CSS, taaki
+    // Gmail / Outlook / mobile sabhi par same dikhe.
     function buildDispatchEmailHtml(logObj) {
+        const esc = function (v) {
+            const s = (v === undefined || v === null || v === '') ? '-' : v;
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        };
+        const items = Array.isArray(logObj.items) ? logObj.items : [];
+        const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
+        const odaList = Array.isArray(logObj.odaCourierStatuses) ? logObj.odaCourierStatuses : [];
+
+        // Item wise qty (serials se ginti), unique box count aur total weight
+        const qtyByItem = {};
+        const boxSet = {};
+        let totalWeight = 0;
+        serials.forEach(function (s) {
+            const nm = s.itemName || 'Unknown Item';
+            qtyByItem[nm] = (qtyByItem[nm] || 0) + 1;
+            boxSet[nm + '::' + (s.boxNo === undefined ? '' : s.boxNo)] = true;
+            try { totalWeight += resolveItemWeight(s.serial, s.itemName); } catch (e) {}
+        });
+        const totalBoxes = Object.keys(boxSet).length;
+
+        // Sirf wahi rows jo mail me chahiye (Courier Recommendation / Dispatch ID nahi)
         const rows = [
             ['Shop / Vendor', logObj.shopName || '-'],
             ['Invoice / SO No.', logObj.invoiceNo || logObj.id || '-'],
             ['PIN Code', logObj.pincode || '-'],
             ['Address', logObj.address || '-'],
-            ['ODA Status', logObj.odaStatus || '-'],
-            ['Courier Recommendation', logObj.courierRecommendation || '-'],
-            ['Dispatch ID', logObj.id || '-']
+            ['ODA Status', logObj.odaStatus || '-']
         ];
-        const items = Array.isArray(logObj.items) ? logObj.items : [];
-        const serials = Array.isArray(logObj.serials) ? logObj.serials : [];
 
         let html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;">';
-        html += '<p style="margin:0 0 14px;font-weight:700;">WMS Outbound Dispatch Details</p>';
+        html += '<p style="margin:0 0 14px;font-weight:700;font-size:16px;">WMS Outbound Dispatch Details</p>';
+
+        // 1) Basic details
+        html += '<table style="border-collapse:collapse;width:100%;max-width:700px;margin:0 0 14px;">';
         rows.forEach(function (r) {
-            html += '<div style="margin:0 0 6px;"><b>' + r[0] + ':</b> ' + String(r[1]) + '</div>';
+            html += '<tr>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;background:#f9fafb;font-weight:700;width:36%;">' + esc(r[0]) + '</td>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + esc(r[1]) + '</td>' +
+                '</tr>';
         });
-        if (items.length) {
-            html += '<p style="margin:16px 0 6px;font-weight:700;">Items</p><ul style="margin:0;padding-left:18px;">';
-            items.forEach(function (it) {
-                const qty = it.quantity || it.qty || 1;
-                html += '<li>' + (it.name || it.item || 'Item') + ' &times; ' + qty + '</li>';
+        html += '</table>';
+
+        // 2) ODA / courier wise status
+        if (odaList.length) {
+            html += '<p style="margin:16px 0 6px;font-weight:700;">ODA / Courier Status</p>';
+            html += '<table style="border-collapse:collapse;width:100%;max-width:700px;">';
+            html += '<tr style="background:#f3f4f6;">' +
+                '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Courier</th>' +
+                '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Status</th>' +
+                '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Remark</th>' +
+                '</tr>';
+            odaList.forEach(function (c) {
+                const isOda = c && c.isOda === true;
+                html += '<tr>' +
+                    '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + esc(c && c.courier ? c.courier : 'Courier') + '</td>' +
+                    '<td style="padding:6px 10px;border:1px solid #e5e7eb;font-weight:700;color:' + (isOda ? '#dc2626' : '#059669') + ';">' + (isOda ? 'ODA' : 'Normal') + '</td>' +
+                    '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + esc(c && c.remark ? c.remark : '-') + '</td>' +
+                    '</tr>';
             });
-            html += '</ul>';
+            html += '</table>';
         }
-        html += '<p style="margin:16px 0 6px;"><b>Total serials:</b> ' + serials.length + '</p>';
+
+        // 3) Items - name aur qty dono
+        html += '<p style="margin:16px 0 6px;font-weight:700;">Items</p>';
+        html += '<table style="border-collapse:collapse;width:100%;max-width:700px;">';
+        html += '<tr style="background:#f3f4f6;">' +
+            '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;width:8%;">#</th>' +
+            '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Item Name</th>' +
+            '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:right;width:18%;">Qty (Pcs)</th>' +
+            '</tr>';
+        let itemRows = 0;
+        const addItemRow = function (nm, qty) {
+            itemRows++;
+            html += '<tr>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + itemRows + '</td>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;">' + esc(nm) + '</td>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;text-align:right;font-weight:700;">' + qty + '</td>' +
+                '</tr>';
+        };
+        items.forEach(function (it) {
+            const nm = it.name || it.item || 'Item';
+            const qty = qtyByItem[nm] || it.quantity || it.qty || 0;
+            addItemRow(nm, qty);
+        });
+        // Items list khaali ho par serials hon -> serials se hi rows bana do
+        if (!itemRows) {
+            Object.keys(qtyByItem).forEach(function (nm) { addItemRow(nm, qtyByItem[nm]); });
+        }
+        html += '</table>';
+
+        // 4) Totals
+        html += '<p style="margin:16px 0 6px;font-weight:700;">Totals</p>';
+        html += '<table style="border-collapse:collapse;width:100%;max-width:700px;">';
+        const totals = [
+            ['Total Pcs', serials.length],
+            ['Total Boxes', totalBoxes],
+            ['Total Weight', totalWeight.toFixed(3) + ' kg']
+        ];
+        totals.forEach(function (t) {
+            html += '<tr>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;background:#f9fafb;font-weight:700;width:36%;">' + t[0] + '</td>' +
+                '<td style="padding:6px 10px;border:1px solid #e5e7eb;font-weight:700;">' + t[1] + '</td>' +
+                '</tr>';
+        });
+        html += '</table>';
+
         html += '<p style="margin:16px 0 0;">The outbound Excel report is attached.</p>';
         html += '</div>';
         return html;
