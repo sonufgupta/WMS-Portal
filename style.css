@@ -1214,3 +1214,15 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
     #addProductToActiveSessionModal .custom-dropdown-menu { max-height: 180px; }
     #addProductToActiveSessionModal .custom-dropdown-list { max-height: 168px; }
 }
+
+/* ---------- Outbound "First Serial of Boxes" modal header (Barcode / Box List / Excel List) ---------- */
+#outboundFirstSerialsModal .modal-header { flex-wrap: wrap; row-gap: 8px; }
+#outboundFirstSerialsModal .modal-header h3 { min-width: 0; flex: 1 1 auto; }
+#outboundFirstSerialsModal .modal-header > div { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+#outboundFirstSerialsModal .modal-header button { white-space: nowrap; }
+
+@media (max-width: 460px) {
+    #outboundFirstSerialsModal .modal-header > div { order: 3; width: 100%; margin-right: 0 !important; justify-content: flex-start; }
+    #outboundFirstSerialsModal .modal-header h3 { font-size: 1rem; }
+    #outboundFirstSerialsModal .modal-header button { padding: 6px 10px; font-size: 0.75rem; }
+}

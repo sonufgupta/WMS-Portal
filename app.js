@@ -9381,6 +9381,203 @@ document.addEventListener('DOMContentLoaded', () => {
         document.head.appendChild(style);
     }
 
+    // Builds the ordered sequence list (first serial + total pcs) used by both
+    // the Barcode View and the Excel List View.
+    function buildFirstSerialSequences(row) {
+        // Mode is 'barcode': Gather and group all sequences flats
+        const allSequences = [];
+        const productNames = Array.from(new Set(row.serials.map(s => s.itemName).filter(Boolean)));
+
+        productNames.forEach((pName, pIdx) => {
+            const productSerials = row.serials.filter(s => s.itemName === pName);
+
+            // Group by prefix to support mixed model serial formats
+            const prefixGroups = {};
+            productSerials.forEach(s => {
+                const match = s.serial.match(/^(.*?)(\d+)$/);
+                let prefix = s.serial;
+                let numVal = 0;
+                if (match) {
+                    prefix = match[1];
+                    numVal = parseInt(match[2], 10);
+                }
+                if (!prefixGroups[prefix]) {
+                    prefixGroups[prefix] = [];
+                }
+                prefixGroups[prefix].push({ num: numVal, serial: s.serial, boxNo: s.boxNo });
+            });
+
+            // For each prefix, sort and find consecutive sequences
+            Object.keys(prefixGroups).forEach((prefix, prefIdx) => {
+                const items = prefixGroups[prefix];
+                items.sort((a, b) => a.num - b.num);
+
+                // 1. Group items into raw consecutive sequence blocks
+                const rawSeqBlocks = [];
+                let currentSeq = null;
+                items.forEach(item => {
+                    if (!currentSeq) {
+                        currentSeq = {
+                            startSerial: item.serial,
+                            startNum: item.num,
+                            count: 1,
+                            startBox: item.boxNo,
+                            endBox: item.boxNo,
+                            serials: [item]
+                        };
+                    } else {
+                        if (item.num === currentSeq.startNum + currentSeq.count) {
+                            currentSeq.count++;
+                            currentSeq.endBox = item.boxNo;
+                            currentSeq.serials.push(item);
+                        } else {
+                            rawSeqBlocks.push(currentSeq);
+                            currentSeq = {
+                                startSerial: item.serial,
+                                startNum: item.num,
+                                count: 1,
+                                startBox: item.boxNo,
+                                endBox: item.boxNo,
+                                serials: [item]
+                            };
+                        }
+                    }
+                });
+                if (currentSeq) {
+                    rawSeqBlocks.push(currentSeq);
+                }
+
+                // 2. Expand sequence blocks to 1 PC only if that count level is in singleModeSeqGroups
+                rawSeqBlocks.forEach(seqBlock => {
+                    const groupKey = `${pName}_${seqBlock.count}`;
+                    const isSingleGroup = singleModeSeqGroups.has(groupKey);
+
+                    if (isSingleGroup && seqBlock.count > 1) {
+                        seqBlock.serials.forEach(sItem => {
+                            allSequences.push({
+                                key: `${pIdx}_${prefIdx}_${allSequences.length}`,
+                                pName: pName,
+                                startSerial: sItem.serial,
+                                startNum: sItem.num,
+                                count: 1,
+                                startBox: sItem.boxNo,
+                                endBox: sItem.boxNo,
+                                seqGroupKey: groupKey
+                            });
+                        });
+                    } else {
+                        allSequences.push({
+                            key: `${pIdx}_${prefIdx}_${allSequences.length}`,
+                            pName: pName,
+                            startSerial: seqBlock.startSerial,
+                            startNum: seqBlock.startNum,
+                            count: seqBlock.count,
+                            startBox: seqBlock.startBox,
+                            endBox: seqBlock.endBox,
+                            seqGroupKey: groupKey
+                        });
+                    }
+                });
+            });
+        });
+
+        // Sort all sequences by Product Name first, and then by count (Total PCs) in ascending order
+        allSequences.sort((a, b) => {
+            if (a.pName !== b.pName) {
+                return a.pName.localeCompare(b.pName);
+            }
+            return a.count - b.count;
+        });
+
+        // Insert preparation cards whenever the product name or count changes (for count > 1)
+        const finalSequences = [];
+        let lastProduct = null;
+        let lastCount = null;
+
+        allSequences.forEach((seq, index) => {
+            if (seq.count > 1 && (seq.pName !== lastProduct || seq.count !== lastCount)) {
+                lastProduct = seq.pName;
+                lastCount = seq.count;
+
+                // Insert a preparation card
+                finalSequences.push({
+                    key: `prep_${index}`,
+                    isPrepCard: true,
+                    pName: seq.pName,
+                    count: seq.count,
+                    seqGroupKey: seq.seqGroupKey || `${seq.pName}_${seq.count}`
+                });
+            }
+            finalSequences.push(seq);
+        });
+        return finalSequences;
+    }
+
+    // Downloads the Excel List view: Serial Number + Total PCS only (no barcode).
+    function downloadFirstSerialsExcel() {
+        if (!window.XLSX) {
+            alert('Excel utility library not loaded. Please verify internet connection.');
+            return;
+        }
+        if (!currentOutboundHistoryRow) return;
+
+        try {
+            const sequences = buildFirstSerialSequences(currentOutboundHistoryRow).filter(seq => !seq.isPrepCard);
+            const rows = [['Serial Number', 'Total PCS']];
+            sequences.forEach(seq => rows.push([seq.startSerial, seq.count]));
+
+            const ws = XLSX.utils.aoa_to_sheet(rows);
+            ws['!cols'] = [{ wch: 34 }, { wch: 12 }];
+
+            // Header row styling
+            ['A1', 'B1'].forEach(addr => {
+                if (ws[addr]) {
+                    ws[addr].s = {
+                        font: { bold: true, sz: 11, color: { rgb: 'FFFFFFFF' } },
+                        fill: { fgColor: { rgb: 'FF1F2937' } },
+                        alignment: { horizontal: 'center', vertical: 'center' },
+                        border: {
+                            top: { style: 'thin', color: { rgb: 'FF9CA3AF' } },
+                            bottom: { style: 'thin', color: { rgb: 'FF9CA3AF' } },
+                            left: { style: 'thin', color: { rgb: 'FF9CA3AF' } },
+                            right: { style: 'thin', color: { rgb: 'FF9CA3AF' } }
+                        }
+                    };
+                }
+            });
+
+            // Body styling: red bold Total PCS
+            sequences.forEach((seq, i) => {
+                const r = i + 1;
+                const serialAddr = XLSX.utils.encode_cell({ r: r, c: 0 });
+                const pcsAddr = XLSX.utils.encode_cell({ r: r, c: 1 });
+                if (ws[serialAddr]) {
+                    ws[serialAddr].s = { font: { bold: true, sz: 11 }, alignment: { horizontal: 'left' } };
+                }
+                if (ws[pcsAddr]) {
+                    ws[pcsAddr].s = {
+                        font: { bold: true, sz: 11, color: { rgb: 'FFEF4444' } },
+                        alignment: { horizontal: 'center' }
+                    };
+                }
+            });
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Serial List');
+
+            const row = currentOutboundHistoryRow;
+            const safeShop = (row.shopName || 'Dispatch').toString().replace(/[^\w\-]+/g, '_').slice(0, 40);
+            const safeInv = (row.invoiceNo || '').toString().replace(/[^\w\-]+/g, '_');
+            const stamp = new Date().toISOString().slice(0, 10);
+            const filename = `Serial_List_${safeShop}${safeInv ? '_' + safeInv : ''}_${stamp}.xlsx`;
+
+            XLSX.writeFile(wb, filename);
+        } catch (err) {
+            console.error('Excel list download failed:', err);
+            alert('Excel download failed: ' + err.message);
+        }
+    }
+
     function renderFirstSerialsModalContent() {
         const body = document.getElementById('outboundFirstSerialsModalBody');
         const toggleBtnText = document.getElementById('btnToggleFirstSerialsViewText');
@@ -9456,133 +9653,87 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 body.appendChild(grid);
             });
+        } else if (firstSerialsViewMode === 'excel') {
+            // Mode is 'excel': plain list of Serial Number + Total PCS (no barcode)
+            const sequences = buildFirstSerialSequences(row).filter(seq => !seq.isPrepCard);
+
+            const wrap = document.createElement('div');
+            wrap.style.display = 'flex';
+            wrap.style.flexDirection = 'column';
+            wrap.style.gap = '12px';
+            wrap.style.width = '100%';
+
+            const bar = document.createElement('div');
+            bar.style.display = 'flex';
+            bar.style.justifyContent = 'space-between';
+            bar.style.alignItems = 'center';
+            bar.style.gap = '10px';
+            bar.style.flexWrap = 'wrap';
+            bar.innerHTML = `
+                <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">
+                    Excel List &bull; ${sequences.length} Rows
+                </div>
+                <button type="button" id="btnDownloadFirstSerialsExcel" style="background: rgba(16, 185, 129, 0.1); border: 1px solid var(--accent-emerald); color: var(--accent-emerald); padding: 8px 14px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: var(--transition-smooth);">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    </svg>
+                    <span>Download Excel</span>
+                </button>
+            `;
+            wrap.appendChild(bar);
+
+            const table = document.createElement('div');
+            table.style.border = '1px solid var(--border-color)';
+            table.style.borderRadius = 'var(--radius-sm)';
+            table.style.overflow = 'hidden';
+            table.style.width = '100%';
+
+            const headRow = document.createElement('div');
+            headRow.style.display = 'flex';
+            headRow.style.justifyContent = 'space-between';
+            headRow.style.alignItems = 'center';
+            headRow.style.gap = '8px';
+            headRow.style.padding = '9px 12px';
+            headRow.style.background = 'rgba(255, 255, 255, 0.05)';
+            headRow.style.borderBottom = '1px solid var(--border-color)';
+            headRow.style.fontSize = '0.7rem';
+            headRow.style.fontWeight = '800';
+            headRow.style.textTransform = 'uppercase';
+            headRow.style.letterSpacing = '0.05em';
+            headRow.style.color = 'var(--text-muted)';
+            headRow.innerHTML = `<span>Serial Number</span><span>Total PCS</span>`;
+            table.appendChild(headRow);
+
+            if (sequences.length === 0) {
+                const empty = document.createElement('div');
+                empty.style.padding = '18px 12px';
+                empty.style.textAlign = 'center';
+                empty.style.fontSize = '0.85rem';
+                empty.style.color = 'var(--text-muted)';
+                empty.textContent = 'No serials found for this dispatch session.';
+                table.appendChild(empty);
+            }
+
+            sequences.forEach((seq, idx) => {
+                const tr = document.createElement('div');
+                tr.style.display = 'flex';
+                tr.style.justifyContent = 'space-between';
+                tr.style.alignItems = 'center';
+                tr.style.gap = '8px';
+                tr.style.padding = '9px 12px';
+                tr.style.borderBottom = idx === sequences.length - 1 ? 'none' : '1px solid var(--border-color)';
+                tr.style.background = idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent';
+                tr.innerHTML = `
+                    <span style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: var(--text-primary); word-break: break-all;">${seq.startSerial}</span>
+                    <span style="font-family: var(--font-mono); font-size: 1rem; font-weight: 900; color: #ef4444; white-space: nowrap;">${seq.count}</span>
+                `;
+                table.appendChild(tr);
+            });
+
+            wrap.appendChild(table);
+            body.appendChild(wrap);
         } else {
-            // Mode is 'barcode': Gather and group all sequences flats
-            const allSequences = [];
-            const productNames = Array.from(new Set(row.serials.map(s => s.itemName).filter(Boolean)));
-
-            productNames.forEach((pName, pIdx) => {
-                const productSerials = row.serials.filter(s => s.itemName === pName);
-
-                // Group by prefix to support mixed model serial formats
-                const prefixGroups = {};
-                productSerials.forEach(s => {
-                    const match = s.serial.match(/^(.*?)(\d+)$/);
-                    let prefix = s.serial;
-                    let numVal = 0;
-                    if (match) {
-                        prefix = match[1];
-                        numVal = parseInt(match[2], 10);
-                    }
-                    if (!prefixGroups[prefix]) {
-                        prefixGroups[prefix] = [];
-                    }
-                    prefixGroups[prefix].push({ num: numVal, serial: s.serial, boxNo: s.boxNo });
-                });
-
-                // For each prefix, sort and find consecutive sequences
-                Object.keys(prefixGroups).forEach((prefix, prefIdx) => {
-                    const items = prefixGroups[prefix];
-                    items.sort((a, b) => a.num - b.num);
-
-                    // 1. Group items into raw consecutive sequence blocks
-                    const rawSeqBlocks = [];
-                    let currentSeq = null;
-                    items.forEach(item => {
-                        if (!currentSeq) {
-                            currentSeq = {
-                                startSerial: item.serial,
-                                startNum: item.num,
-                                count: 1,
-                                startBox: item.boxNo,
-                                endBox: item.boxNo,
-                                serials: [item]
-                            };
-                        } else {
-                            if (item.num === currentSeq.startNum + currentSeq.count) {
-                                currentSeq.count++;
-                                currentSeq.endBox = item.boxNo;
-                                currentSeq.serials.push(item);
-                            } else {
-                                rawSeqBlocks.push(currentSeq);
-                                currentSeq = {
-                                    startSerial: item.serial,
-                                    startNum: item.num,
-                                    count: 1,
-                                    startBox: item.boxNo,
-                                    endBox: item.boxNo,
-                                    serials: [item]
-                                };
-                            }
-                        }
-                    });
-                    if (currentSeq) {
-                        rawSeqBlocks.push(currentSeq);
-                    }
-
-                    // 2. Expand sequence blocks to 1 PC only if that count level is in singleModeSeqGroups
-                    rawSeqBlocks.forEach(seqBlock => {
-                        const groupKey = `${pName}_${seqBlock.count}`;
-                        const isSingleGroup = singleModeSeqGroups.has(groupKey);
-
-                        if (isSingleGroup && seqBlock.count > 1) {
-                            seqBlock.serials.forEach(sItem => {
-                                allSequences.push({
-                                    key: `${pIdx}_${prefIdx}_${allSequences.length}`,
-                                    pName: pName,
-                                    startSerial: sItem.serial,
-                                    startNum: sItem.num,
-                                    count: 1,
-                                    startBox: sItem.boxNo,
-                                    endBox: sItem.boxNo,
-                                    seqGroupKey: groupKey
-                                });
-                            });
-                        } else {
-                            allSequences.push({
-                                key: `${pIdx}_${prefIdx}_${allSequences.length}`,
-                                pName: pName,
-                                startSerial: seqBlock.startSerial,
-                                startNum: seqBlock.startNum,
-                                count: seqBlock.count,
-                                startBox: seqBlock.startBox,
-                                endBox: seqBlock.endBox,
-                                seqGroupKey: groupKey
-                            });
-                        }
-                    });
-                });
-            });
-
-            // Sort all sequences by Product Name first, and then by count (Total PCs) in ascending order
-            allSequences.sort((a, b) => {
-                if (a.pName !== b.pName) {
-                    return a.pName.localeCompare(b.pName);
-                }
-                return a.count - b.count;
-            });
-
-            // Insert preparation cards whenever the product name or count changes (for count > 1)
-            const finalSequences = [];
-            let lastProduct = null;
-            let lastCount = null;
-
-            allSequences.forEach((seq, index) => {
-                if (seq.count > 1 && (seq.pName !== lastProduct || seq.count !== lastCount)) {
-                    lastProduct = seq.pName;
-                    lastCount = seq.count;
-
-                    // Insert a preparation card
-                    finalSequences.push({
-                        key: `prep_${index}`,
-                        isPrepCard: true,
-                        pName: seq.pName,
-                        count: seq.count,
-                        seqGroupKey: seq.seqGroupKey || `${seq.pName}_${seq.count}`
-                    });
-                }
-                finalSequences.push(seq);
-            });
+            const finalSequences = buildFirstSerialSequences(row);
 
             // Filter unarchived sequences
             const unarchived = finalSequences.filter(seq => !archivedSequenceKeys.has(seq.key));
@@ -9811,6 +9962,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const btnFirstSerialsExcelView = document.getElementById('btnFirstSerialsExcelView');
+    if (btnFirstSerialsExcelView) {
+        btnFirstSerialsExcelView.addEventListener('click', () => {
+            firstSerialsViewMode = firstSerialsViewMode === 'excel' ? 'list' : 'excel';
+            renderFirstSerialsModalContent();
+        });
+    }
+
     const outboundFirstSerialsModalBody = document.getElementById('outboundFirstSerialsModalBody');
     if (outboundFirstSerialsModalBody) {
         outboundFirstSerialsModalBody.addEventListener('click', (e) => {
@@ -9845,6 +10004,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     archivedSequenceKeys.delete(lastKey);
                 }
                 renderFirstSerialsModalContent();
+                return;
+            }
+
+            const downloadExcelBtn = e.target.closest('#btnDownloadFirstSerialsExcel');
+            if (downloadExcelBtn) {
+                downloadFirstSerialsExcel();
                 return;
             }
 
