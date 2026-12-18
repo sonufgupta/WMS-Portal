@@ -133,11 +133,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // Archive ho chuke (bahar ja chuke) serials — inhe bhi outbound event maano
         const archived = getArchiveIndex();
         const archivedOut = archived.out_serials || {};
+        // Archive ka waqt hi us outbound event ka waqt hai. Isse purana Inbound event
+        // archive ke baad wale naye Inbound se alag rehta hai: archive ke baad dobara
+        // Inbound hua ho to hi serial wapas stock me ginega.
+        const archiveEventAt = Number(archived.lastArchiveAt) || 0;
         Object.keys(archivedOut).forEach(key => {
             const norm = String(key).trim().toUpperCase();
             if (!norm) return;
             events.push({
-                key: norm, type: 'outbound', eventAt: 0, order: fallbackOrder++,
+                key: norm, type: 'outbound', eventAt: archiveEventAt, order: fallbackOrder++,
                 log: {}, entry: { serial: norm, itemName: archivedOut[key] }
             });
         });
@@ -164,6 +168,53 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.type === 'inbound') active.set(key, event);
         });
         return active;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // SINGLE OUTBOUND GATE (strong pattern)
+    // Rule 1: jo serial kabhi Inbound me aaya hi nahi, woh Outbound me kabhi nahi jayega.
+    // Rule 2: jo serial Inbound ke baad Outbound ho chuka hai, woh bhi tab tak block
+    //         rahega jab tak dobara Inbound na ho (re-entry = naya cycle).
+    // Rule 3: bina serial wale WOS dispatch (placeholder "WOS-OUT-") par ye rule lagu nahi.
+    // Har outbound write path isi ek function se guzarta hai, taaki koi raasta bacha na rahe.
+    const WOS_PLACEHOLDER_PREFIX = 'WOS-OUT-';
+
+    function isWosPlaceholderSerial(serial) {
+        return String(serial || '').trim().toUpperCase().startsWith(WOS_PLACEHOLDER_PREFIX);
+    }
+
+    function checkSerialOutboundEligibility(serial, activeMap) {
+        const cleanSerial = String(serial || '').trim();
+        const key = cleanSerial.toUpperCase();
+
+        if (!key) {
+            return { ok: false, code: 'EMPTY', message: 'Serial number khaali hai. Outbound allowed nahi.' };
+        }
+
+        // Bina serial wale (WOS) dispatch: inka koi real serial nahi hota, quantity se chalta hai.
+        if (isWosPlaceholderSerial(key)) {
+            return { ok: true, code: 'WOS' };
+        }
+
+        const inboundLog = getInboundSerialLogMap().get(key);
+        if (!inboundLog) {
+            return {
+                ok: false,
+                code: 'NEVER_INBOUND',
+                message: `Serial "${cleanSerial}" Inbound history me hai hi nahi. Bina Inbound ke Outbound allowed nahi.`
+            };
+        }
+
+        const membership = activeMap || getCurrentActiveSerialMap();
+        if (!membership.get(key)) {
+            return {
+                ok: false,
+                code: 'NOT_IN_STOCK',
+                message: `Serial "${cleanSerial}" abhi WMS stock me nahi hai (Inbound ke baad Outbound ho chuka hai). Pehle Inbound karein.`
+            };
+        }
+
+        return { ok: true, code: 'OK' };
     }
 
     // Damage belongs to the current Inbound cycle only. A serial re-entering
@@ -5426,8 +5477,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 newItemObj.allowedPatterns.push({ pattern: newPattern, length: serial.length });
 
                 activeOutboundSession.items.push(newItemObj);
-                saveOutboundSerial(serial, productName);
-                return true;
+                return saveOutboundSerial(serial, productName);
             }
 
             // Set state variables for SKU Warning Modal to capture
@@ -5507,12 +5557,27 @@ document.addEventListener('DOMContentLoaded', () => {
             return false;
         }
 
-        saveOutboundSerial(serial, productName);
-        return true;
+        return saveOutboundSerial(serial, productName);
     }
 
     function saveOutboundSerial(serial, productName) {
-        if (!activeOutboundSession) return;
+        if (!activeOutboundSession) return false;
+
+        // HARD GATE: sirf woh serial out jayega jo Inbound se WMS stock me hai.
+        const gate = checkSerialOutboundEligibility(serial);
+        if (!gate.ok) {
+            showSkuWarningModal(
+                gate.code === 'NEVER_INBOUND' ? 'Serial Inbound Me Nahi Hai!' : 'Serial Current Stock Me Nahi Hai!',
+                gate.message,
+                'REQUIRED STATUS:',
+                'INBOUND SE WMS ME',
+                'SCANNED BARCODE:',
+                String(serial || '').trim(),
+                false,
+                false
+            );
+            return false;
+        }
 
         // 1 action = 1 box: get max box number for this product and add 1
         const itemSerials = activeOutboundSession.serials.filter(s => s.itemName === productName);
@@ -5534,6 +5599,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateOutboundSessionProgress();
         renderOutboundBoxCards();
         refocusOutboundInput();
+        return true;
     }
 
     function refocusOutboundInput() {
@@ -5647,6 +5713,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const activeSerialsSet = new Set(activeOutboundSession.serials.map(s => s.serial));
+        // Ek hi baar membership map banao — sequence ke har serial par O(1) check.
+        const outboundGateActiveMap = getCurrentActiveSerialMap();
 
         for (const code of generatedBatch) {
             // Check if already dispatched in history
@@ -5680,6 +5748,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             activeSerialsSet.add(code);
+
+            // HARD GATE: sequence ka har serial Inbound se WMS me hona chahiye.
+            // Ek bhi serial missing mila to puri sequence reject — aadhi-adhuri dispatch nahi.
+            const seqGate = checkSerialOutboundEligibility(code, outboundGateActiveMap);
+            if (!seqGate.ok) {
+                showSkuWarningModal(
+                    'Sequence Serial Inbound Me Nahi Hai!',
+                    `${seqGate.message} Puri sequence reject kar di gayi hai.`,
+                    'REQUIRED STATUS:',
+                    'INBOUND SE WMS ME',
+                    'SCANNED BARCODE:',
+                    code,
+                    false,
+                    false
+                );
+                return;
+            }
 
             let isMatched = false;
             if (targetItem.allowedPatterns && targetItem.allowedPatterns.length > 0) {
@@ -6576,6 +6661,42 @@ document.addEventListener('DOMContentLoaded', () => {
         const timeStr = now.toLocaleTimeString('en-US', {
             hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit'
         });
+        // FINAL GATE: dispatch save hone se pehle har serial dobara verify hota hai.
+        // Purane saved session ya kisi bhi bypass se aaya invalid serial yahan pakda jayega.
+        const commitActiveMap = getCurrentActiveSerialMap();
+        const blockedSerials = [];
+        const eligibleSerials = [];
+        (activeOutboundSession.serials || []).forEach(s => {
+            const check = checkSerialOutboundEligibility(s.serial, commitActiveMap);
+            if (check.ok) {
+                eligibleSerials.push(s);
+            } else {
+                blockedSerials.push({ serial: s.serial, itemName: s.itemName, message: check.message });
+            }
+        });
+
+        if (blockedSerials.length > 0) {
+            const preview = blockedSerials.slice(0, 10)
+                .map(b => `- ${b.serial} (${b.itemName || 'Unknown'})`)
+                .join('\n');
+            const more = blockedSerials.length > 10
+                ? `\n... aur ${blockedSerials.length - 10} serial(s)`
+                : '';
+            const proceed = confirm(
+                `${blockedSerials.length} serial(s) Inbound se WMS me nahi hain, isliye dispatch se block kar diye gaye:\n\n${preview}${more}\n\n` +
+                `Sirf ${eligibleSerials.length} valid serial(s) dispatch honge. Continue?`
+            );
+            if (!proceed) return;
+            if (eligibleSerials.length === 0) {
+                alert('Koi bhi serial valid nahi hai. Dispatch cancel. Pehle Inbound complete karein.');
+                return;
+            }
+            activeOutboundSession.serials = eligibleSerials;
+            saveActiveOutboundSession();
+            updateOutboundSessionProgress();
+            renderOutboundBoxCards();
+        }
+
         const frozenSerials = (activeOutboundSession.serials || []).map(s => {
             return {
                 ...s,
