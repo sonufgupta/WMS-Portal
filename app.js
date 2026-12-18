@@ -9524,7 +9524,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const sequences = buildFirstSerialSequences(currentOutboundHistoryRow).filter(seq => !seq.isPrepCard);
             const rows = [['Serial Number', 'Total PCS']];
-            sequences.forEach(seq => rows.push([seq.startSerial, seq.count]));
+            sequences.forEach(seq => rows.push([seq.startSerial + ',', seq.count]));
 
             const ws = XLSX.utils.aoa_to_sheet(rows);
             ws['!cols'] = [{ wch: 34 }, { wch: 12 }];
@@ -9724,7 +9724,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 tr.style.borderBottom = idx === sequences.length - 1 ? 'none' : '1px solid var(--border-color)';
                 tr.style.background = idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent';
                 tr.innerHTML = `
-                    <span style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: var(--text-primary); word-break: break-all;">${seq.startSerial}</span>
+                    <span style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: var(--text-primary); word-break: break-all;">${seq.startSerial},</span>
                     <span style="font-family: var(--font-mono); font-size: 1rem; font-weight: 900; color: #ef4444; white-space: nowrap;">${seq.count}</span>
                 `;
                 table.appendChild(tr);

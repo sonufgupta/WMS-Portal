@@ -1216,7 +1216,9 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
 }
 
 /* ---------- Outbound "First Serial of Boxes" modal header (Barcode / Box List / Excel List) ---------- */
-#outboundFirstSerialsModal .modal-header { flex-wrap: wrap; row-gap: 8px; }
+/* Close (x) ko upar-right me pin rakhte hain, taaki wo kabhi agli line me na gire */
+#outboundFirstSerialsModal .modal-header { position: relative; flex-wrap: wrap; row-gap: 8px; padding-right: 34px; }
+#outboundFirstSerialsModal .modal-header .close-modal { position: absolute; top: 0; right: 0; line-height: 1; }
 #outboundFirstSerialsModal .modal-header h3 { min-width: 0; flex: 1 1 auto; }
 #outboundFirstSerialsModal .modal-header > div { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 #outboundFirstSerialsModal .modal-header button { white-space: nowrap; }
