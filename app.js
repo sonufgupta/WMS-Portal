@@ -9704,11 +9704,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const sequences = buildFirstSerialSequences(currentOutboundHistoryRow).filter(seq => !seq.isPrepCard);
+
+            // Item-wise grouped rows: pehle item ka naam (header row), phir uske serials
+            const groups = [];
+            sequences.forEach(seq => {
+                const lastGroup = groups[groups.length - 1];
+                if (!lastGroup || lastGroup.pName !== seq.pName) {
+                    groups.push({ pName: seq.pName, items: [seq] });
+                } else {
+                    lastGroup.items.push(seq);
+                }
+            });
+
             const rows = [['Serial Number', 'Total PCS']];
-            sequences.forEach(seq => rows.push([seq.startSerial + ',', seq.count]));
+            const groupHeaderRows = [];
+            const serialRows = [];
+            groups.forEach(group => {
+                groupHeaderRows.push(rows.length);
+                rows.push([group.pName, group.items.reduce((sum, x) => sum + (Number(x.count) || 0), 0) + ' PCS']);
+                group.items.forEach(seq => {
+                    serialRows.push(rows.length);
+                    rows.push([seq.startSerial + ',', seq.count]);
+                });
+            });
 
             const ws = XLSX.utils.aoa_to_sheet(rows);
-            ws['!cols'] = [{ wch: 34 }, { wch: 12 }];
+            ws['!cols'] = [{ wch: 44 }, { wch: 12 }];
 
             // Header row styling
             ['A1', 'B1'].forEach(addr => {
@@ -9727,11 +9748,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
+            // Item group header rows: bold, tinted background
+            groupHeaderRows.forEach(rIdx => {
+                const nameAddr = XLSX.utils.encode_cell({ r: rIdx, c: 0 });
+                const pcsAddr = XLSX.utils.encode_cell({ r: rIdx, c: 1 });
+                if (ws[nameAddr]) {
+                    ws[nameAddr].s = {
+                        font: { bold: true, sz: 11, color: { rgb: 'FF1E3A8A' } },
+                        fill: { fgColor: { rgb: 'FFDBEAFE' } },
+                        alignment: { horizontal: 'left', vertical: 'center', wrapText: true }
+                    };
+                }
+                if (ws[pcsAddr]) {
+                    ws[pcsAddr].s = {
+                        font: { bold: true, sz: 11, color: { rgb: 'FF1E3A8A' } },
+                        fill: { fgColor: { rgb: 'FFDBEAFE' } },
+                        alignment: { horizontal: 'center' }
+                    };
+                }
+            });
+
             // Body styling: red bold Total PCS
-            sequences.forEach((seq, i) => {
-                const r = i + 1;
-                const serialAddr = XLSX.utils.encode_cell({ r: r, c: 0 });
-                const pcsAddr = XLSX.utils.encode_cell({ r: r, c: 1 });
+            serialRows.forEach(rIdx => {
+                const serialAddr = XLSX.utils.encode_cell({ r: rIdx, c: 0 });
+                const pcsAddr = XLSX.utils.encode_cell({ r: rIdx, c: 1 });
                 if (ws[serialAddr]) {
                     ws[serialAddr].s = { font: { bold: true, sz: 11 }, alignment: { horizontal: 'left' } };
                 }
@@ -9895,20 +9935,73 @@ document.addEventListener('DOMContentLoaded', () => {
                 table.appendChild(empty);
             }
 
-            sequences.forEach((seq, idx) => {
-                const tr = document.createElement('div');
-                tr.style.display = 'flex';
-                tr.style.justifyContent = 'space-between';
-                tr.style.alignItems = 'center';
-                tr.style.gap = '8px';
-                tr.style.padding = '9px 12px';
-                tr.style.borderBottom = idx === sequences.length - 1 ? 'none' : '1px solid var(--border-color)';
-                tr.style.background = idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent';
-                tr.innerHTML = `
-                    <span style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: var(--text-primary); word-break: break-all;">${seq.startSerial},</span>
-                    <span style="font-family: var(--font-mono); font-size: 1rem; font-weight: 900; color: #ef4444; white-space: nowrap;">${seq.count}</span>
-                `;
-                table.appendChild(tr);
+            // Har item ka naam pehle, phir uske serial numbers — item-wise grouped
+            const excelGroups = [];
+            sequences.forEach(seq => {
+                const lastGroup = excelGroups[excelGroups.length - 1];
+                if (!lastGroup || lastGroup.pName !== seq.pName) {
+                    excelGroups.push({ pName: seq.pName, items: [seq] });
+                } else {
+                    lastGroup.items.push(seq);
+                }
+            });
+
+            let excelRowIdx = 0;
+            excelGroups.forEach(group => {
+                const groupHeader = document.createElement('div');
+                groupHeader.className = 'excel-item-group-header';
+                groupHeader.style.display = 'flex';
+                groupHeader.style.justifyContent = 'space-between';
+                groupHeader.style.alignItems = 'center';
+                groupHeader.style.gap = '8px';
+                groupHeader.style.padding = '10px 12px';
+                groupHeader.style.background = 'rgba(79, 70, 229, 0.16)';
+                groupHeader.style.borderTop = '1px solid var(--border-color)';
+                groupHeader.style.borderBottom = '1px solid var(--border-color)';
+                const groupName = document.createElement('span');
+                groupName.style.fontSize = '0.82rem';
+                groupName.style.fontWeight = '800';
+                groupName.style.color = 'var(--accent-blue)';
+                groupName.style.wordBreak = 'break-word';
+                groupName.textContent = group.pName;
+                const groupTotal = document.createElement('span');
+                groupTotal.style.fontSize = '0.78rem';
+                groupTotal.style.fontWeight = '800';
+                groupTotal.style.color = 'var(--text-muted)';
+                groupTotal.style.whiteSpace = 'nowrap';
+                groupTotal.textContent = group.items.reduce((sum, x) => sum + (Number(x.count) || 0), 0) + ' PCS';
+                groupHeader.appendChild(groupName);
+                groupHeader.appendChild(groupTotal);
+                table.appendChild(groupHeader);
+
+                group.items.forEach(seq => {
+                    const tr = document.createElement('div');
+                    tr.style.display = 'flex';
+                    tr.style.justifyContent = 'space-between';
+                    tr.style.alignItems = 'center';
+                    tr.style.gap = '8px';
+                    tr.style.padding = '9px 12px';
+                    tr.style.borderBottom = '1px solid var(--border-color)';
+                    tr.style.background = excelRowIdx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent';
+                    const serialSpan = document.createElement('span');
+                    serialSpan.style.fontFamily = 'var(--font-mono)';
+                    serialSpan.style.fontSize = '0.85rem';
+                    serialSpan.style.fontWeight = '700';
+                    serialSpan.style.color = 'var(--text-primary)';
+                    serialSpan.style.wordBreak = 'break-all';
+                    serialSpan.textContent = seq.startSerial + ',';
+                    const countSpan = document.createElement('span');
+                    countSpan.style.fontFamily = 'var(--font-mono)';
+                    countSpan.style.fontSize = '1rem';
+                    countSpan.style.fontWeight = '900';
+                    countSpan.style.color = '#ef4444';
+                    countSpan.style.whiteSpace = 'nowrap';
+                    countSpan.textContent = String(seq.count);
+                    tr.appendChild(serialSpan);
+                    tr.appendChild(countSpan);
+                    table.appendChild(tr);
+                    excelRowIdx++;
+                });
             });
 
             wrap.appendChild(table);
