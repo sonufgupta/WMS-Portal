@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#4f46e5">
-    <link rel="stylesheet" href="style.css?v=2026-12-18b">
+    <link rel="stylesheet" href="style.css?v=2026-12-25b">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -846,6 +846,10 @@
 
                                 <div class="form-group" style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
                                     <label for="wosItemSelect" style="font-weight: 700; font-size: 0.9rem; color: var(--text-secondary);">Select Product Item</label>
+                                    <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 0.78rem; font-weight: 600;">
+                                        <span style="display: inline-flex; align-items: center; gap: 6px; color: var(--accent-emerald);"><span style="width: 12px; height: 12px; border-radius: 3px; background: rgba(16, 185, 129, 0.18); border: 1px solid var(--accent-emerald); display: inline-block;"></span>Stock Overview me hai</span>
+                                        <span style="display: inline-flex; align-items: center; gap: 6px; color: var(--accent-rose);"><span style="width: 12px; height: 12px; border-radius: 3px; background: rgba(244, 63, 94, 0.14); border: 1px solid var(--accent-rose); display: inline-block;"></span>Stock Overview me nahi hai</span>
+                                    </div>
                                     <div style="display: flex; gap: 8px; align-items: center; width: 100%;">
                                         <div class="custom-dropdown-container" id="wosItemDropdownContainer" style="flex: 1; position: relative;">
                                             <input type="hidden" id="wosItemSelect" required>
@@ -855,7 +859,7 @@
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                                                 </svg>
                                             </div>
-                                            <div class="custom-dropdown-menu" id="wosItemDropdownMenu" style="position: absolute; top: 100%; left: 0; width: 100%; z-index: 100; box-shadow: var(--shadow-lg);">
+                                            <div class="custom-dropdown-menu" id="wosItemDropdownMenu" style="position: absolute; top: 100%; left: 0; z-index: 100; box-shadow: var(--shadow-lg);">
                                                 <ul class="custom-dropdown-list" id="wosItemDropdownList" style="list-style: none; padding: 0; margin: 0;">
                                                     <!-- Populated by JS -->
                                                 </ul>
@@ -1713,7 +1717,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
     <!-- PDF.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js" defer></script>
-    <script src="app.js?v=2026-12-25a" defer></script>
+    <script src="app.js?v=2026-12-25b" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">

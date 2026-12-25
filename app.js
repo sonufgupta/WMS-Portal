@@ -8355,16 +8355,78 @@ document.addEventListener('DOMContentLoaded', () => {
         firebaseSet('wos_items', items);
     }
 
+    // Stock Overview (Product Stock Register) me jo item names dikhte hain unka set
+    function getStockOverviewItemNames() {
+        const names = new Set();
+        (getHistory() || []).forEach(log => {
+            if (!log) return;
+            if (Array.isArray(log.serials) && log.serials.length) {
+                log.serials.forEach(s => {
+                    const n = (s && s.itemName) || log.item;
+                    if (n) names.add(n);
+                });
+            } else if (log.item && Number(log.count) > 0) {
+                names.add(log.item);
+            }
+        });
+        return names;
+    }
+
+    function deleteWosItem(item) {
+        const inOverview = getStockOverviewItemNames().has(item);
+        const msg = inOverview
+            ? 'Delete "' + item + '" from this list?\n\nYe item Stock Overview me bhi hai. Sirf dropdown list se naam hatega — stock records par koi asar nahi hoga.'
+            : 'Delete "' + item + '" from this list?';
+        if (!confirm(msg)) return;
+        const items = getWosItems().filter(x => x !== item);
+        saveWosItems(items);
+        if (wosItemSelect && wosItemSelect.value === item) {
+            wosItemSelect.value = '';
+            if (wosItemDropdownSelectedText) wosItemDropdownSelectedText.textContent = 'Choose an item...';
+        }
+        renderWosDropdownItems();
+    }
+
     // 4. Render product dropdown items for Without Serial Inward
     function renderWosDropdownItems() {
         if (!wosItemDropdownList) return;
         wosItemDropdownList.innerHTML = '';
         const items = getWosItems();
+        const overviewNames = getStockOverviewItemNames();
+
+        if (!items.length) {
+            const emptyLi = document.createElement('li');
+            emptyLi.className = 'custom-dropdown-item';
+            emptyLi.style.cssText = 'padding: 14px; cursor: default; color: var(--text-muted); font-style: italic; justify-content: center;';
+            emptyLi.textContent = 'Koi item nahi hai — + button se add kariye';
+            wosItemDropdownList.appendChild(emptyLi);
+            return;
+        }
+
         items.forEach(item => {
+            const inOverview = overviewNames.has(item);
             const li = document.createElement('li');
-            li.className = 'custom-dropdown-item';
-            li.style.cssText = 'padding: 12px; cursor: pointer; transition: var(--transition-smooth); font-weight: 500;';
-            li.textContent = item;
+            li.className = 'custom-dropdown-item wos-item-row ' + (inOverview ? 'wos-item-green' : 'wos-item-red');
+            li.style.cssText = 'padding: 12px 14px; cursor: pointer; transition: var(--transition-smooth); font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 10px;';
+            li.title = inOverview ? 'Stock Overview me hai' : 'Stock Overview me nahi hai';
+
+            const textSpan = document.createElement('span');
+            textSpan.className = 'custom-dropdown-item-text';
+            textSpan.textContent = item;
+            li.appendChild(textSpan);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-delete-wos-item';
+            delBtn.title = 'Item delete karo';
+            delBtn.setAttribute('aria-label', 'Delete ' + item);
+            delBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 15px; height: 15px; stroke-width: 2.5;"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>';
+            delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                deleteWosItem(item);
+            });
+            li.appendChild(delBtn);
+
             li.addEventListener('click', () => {
                 if (wosItemSelect) wosItemSelect.value = item;
                 if (wosItemDropdownSelectedText) wosItemDropdownSelectedText.textContent = item;

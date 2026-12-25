@@ -1228,3 +1228,66 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
     #outboundFirstSerialsModal .modal-header h3 { font-size: 1rem; }
     #outboundFirstSerialsModal .modal-header button { padding: 6px 10px; font-size: 0.75rem; }
 }
+
+/* ---------- WOS Inward item dropdown: bada + clear, green/red stock status ---------- */
+#wosItemDropdownMenu {
+    width: max-content;
+    min-width: 100%;
+    max-width: min(92vw, 720px);
+    max-height: min(70vh, 560px);
+}
+#wosItemDropdownList {
+    max-height: min(68vh, 540px);
+    padding: 8px;
+}
+#wosItemDropdownList .wos-item-row {
+    font-size: 0.95rem;
+    padding: 12px 14px;
+    gap: 12px;
+    margin-bottom: 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    align-items: center;
+}
+#wosItemDropdownList .wos-item-row:last-child { margin-bottom: 0; }
+#wosItemDropdownList .wos-item-row .custom-dropdown-item-text {
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.35;
+    overflow: visible;
+    text-overflow: clip;
+}
+#wosItemDropdownList .wos-item-green {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: var(--accent-emerald);
+}
+#wosItemDropdownList .wos-item-green:hover { background: rgba(16, 185, 129, 0.22); }
+#wosItemDropdownList .wos-item-red {
+    background: rgba(244, 63, 94, 0.10);
+    border-color: rgba(244, 63, 94, 0.45);
+    color: var(--accent-rose);
+}
+#wosItemDropdownList .wos-item-red:hover { background: rgba(244, 63, 94, 0.20); }
+#wosItemDropdownList .btn-delete-wos-item {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+    color: inherit;
+    cursor: pointer;
+    padding: 0;
+    opacity: 0.75;
+    transition: var(--transition-smooth);
+}
+#wosItemDropdownList .btn-delete-wos-item:hover {
+    opacity: 1;
+    background: rgba(244, 63, 94, 0.25);
+    color: var(--accent-rose);
+    border-color: var(--accent-rose);
+}
