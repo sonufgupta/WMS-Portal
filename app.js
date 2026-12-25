@@ -566,6 +566,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // 6. Sync Inbound History (Medium Frequency, Medium Size)
+        db.ref('wms_data/inbound_deleted_ids').on('value', (snapshot) => {
+            const val = snapshot.val() || {};
+            inboundDeletedIds = new Set(Object.keys(val));
+        });
+
         db.ref('wms_data/inbound_history').on('value', (snapshot) => {
             const val = snapshot.val();
             if (val === null) {
@@ -2198,13 +2203,93 @@ document.addEventListener('DOMContentLoaded', () => {
         applyRemoteAlertRestrictions();
     }
 
-    function saveHistory(historyData) {
+    // Inbound logs jinhe user ne jaan-boojhkar delete/restore/archive kiya hai.
+    // Cloud me tombstone rehta hai (wms_data/inbound_deleted_ids) taaki koi purana
+    // cached device unhe wapas "zinda" na kar de.
+    let inboundDeletedIds = new Set();
+    // Restore kiye gaye inbound log ka backup — cancel karne par wapas history me daalne ke liye
+    let restoredInboundLogForCancel = null;
+
+    function inboundLogTime(log) {
+        if (!log) return 0;
+        const m = String(log.id || '').match(/(\d{10,})/);
+        if (m) return Number(m[1]);
+        return Number(log.eventAt) || 0;
+    }
+
+    function markInboundLogsDeleted(ids) {
+        const clean = (ids || []).map(id => String(id)).filter(Boolean);
+        if (!clean.length) return;
+        clean.forEach(id => inboundDeletedIds.add(id));
+        if (isFirebaseConnected && db) {
+            const now = Date.now();
+            const updates = {};
+            clean.forEach(id => { updates[id] = now; });
+            db.ref('wms_data/inbound_deleted_ids').update(updates).catch(err => {
+                console.error("Firebase write error for node 'inbound_deleted_ids':", err);
+            });
+        }
+    }
+
+    function unmarkInboundLogsDeleted(ids) {
+        const clean = (ids || []).map(id => String(id)).filter(Boolean);
+        if (!clean.length) return;
+        clean.forEach(id => inboundDeletedIds.delete(id));
+        if (isFirebaseConnected && db) {
+            const updates = {};
+            clean.forEach(id => { updates[id] = null; });
+            db.ref('wms_data/inbound_deleted_ids').update(updates).catch(err => {
+                console.error("Firebase write error for node 'inbound_deleted_ids':", err);
+            });
+        }
+    }
+
+    function logInboundAudit(action, detail) {
+        if (!(isFirebaseConnected && db)) return;
+        try {
+            db.ref('wms_data/audit_log').push(Object.assign({
+                at: Date.now(),
+                action: action,
+                deviceId: (typeof deviceId !== 'undefined' ? deviceId : '')
+            }, detail || {})).catch(err => {
+                console.error("Firebase write error for node 'audit_log':", err);
+            });
+        } catch (err) {
+            console.error("Audit log error:", err);
+        }
+    }
+
+    // SAFE SAVE: cloud ka poora inbound_history array replace nahi hota.
+    // Cloud + local dono ko log id par MERGE karte hain, sirf wahi ids hatti hain
+    // jo is action ne jaan-boojhkar delete ki (opts.deletedIds / tombstones).
+    // Isse kisi stale/purane device ka save nayi inward entry nahi mita sakta.
+    function saveHistory(historyData, opts) {
         cachedInboundHistory = historyData;
         inboundSerialLogMap = null;
         weightResolutionCache = null;
         cachedProductStockMap = null;
         localStorage.setItem('wms_inbound_history', JSON.stringify(historyData));
-        firebaseSet('inbound_history', historyData);
+
+        const explicitDeleted = ((opts && opts.deletedIds) || []).map(id => String(id));
+        if (explicitDeleted.length) markInboundLogsDeleted(explicitDeleted);
+
+        if (!(isFirebaseConnected && db)) return;
+
+        try {
+            db.ref('wms_data/inbound_history').transaction((current) => {
+                const cloud = Array.isArray(current) ? current.filter(Boolean)
+                    : (current && typeof current === 'object' ? Object.values(current).filter(Boolean) : []);
+                const byId = new Map();
+                cloud.forEach(log => { if (log && log.id) byId.set(String(log.id), log); });
+                historyData.forEach(log => { if (log && log.id) byId.set(String(log.id), log); });
+                inboundDeletedIds.forEach(id => byId.delete(id));
+                return Array.from(byId.values()).sort((a, b) => inboundLogTime(b) - inboundLogTime(a));
+            }).catch(err => {
+                console.error("Firebase write error for node 'inbound_history':", err);
+            });
+        } catch (err) {
+            console.error("Firebase synchronous write error for node 'inbound_history':", err);
+        }
     }
 
     function getHistory() {
@@ -2543,9 +2628,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const historyData = getHistory();
-        const updated = historyData.filter(log => log.id !== logId);
+        const deletedLog = historyData.find(log => String(log.id) === String(logId));
+        const updated = historyData.filter(log => String(log.id) !== String(logId));
 
-        saveHistory(updated);
+        saveHistory(updated, { deletedIds: [logId] });
+        logInboundAudit('inbound_log_deleted', {
+            logId: String(logId),
+            item: deletedLog ? deletedLog.item : '',
+            count: deletedLog ? deletedLog.count : ''
+        });
         renderHistoryTable();
         renderInventoryPanel();
     }
@@ -2634,10 +2725,17 @@ document.addEventListener('DOMContentLoaded', () => {
             items: restoredItems,
             serials: restoredSerials
         };
+        // Agar user restore ke baad session CANCEL kar de to ye log wapas history me chala jaye.
+        restoredInboundLogForCancel = restoredLog;
 
         historyData.splice(logIndex, 1);
 
-        saveHistory(historyData);
+        saveHistory(historyData, { deletedIds: [logId] });
+        logInboundAudit('inbound_log_restored_to_session', {
+            logId: String(logId),
+            item: restoredLog.item || '',
+            count: restoredLog.count || ''
+        });
         saveActiveSession();
         restoreSessionState();
         renderHistoryTable();
@@ -4115,6 +4213,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
                 historyData.unshift(inboundLogObj);
                 saveHistory(historyData);
+                restoredInboundLogForCancel = null;
                 currentEndingSessionLogId = newLogId;
 
                 // Define callback to complete the session closure after weight configuration
@@ -4158,6 +4257,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Clear state & active localStorage
                 activeSession = null;
                 saveActiveSession();
+
+                // Agar ye session kisi purane inbound log ko "Restore" karke khula tha,
+                // to cancel karne par wo log wapas history me aa jaye (data loss na ho).
+                if (restoredInboundLogForCancel) {
+                    const logToBringBack = restoredInboundLogForCancel;
+                    restoredInboundLogForCancel = null;
+                    unmarkInboundLogsDeleted([logToBringBack.id]);
+                    const historyData = getHistory();
+                    if (!historyData.some(l => String(l.id) === String(logToBringBack.id))) {
+                        historyData.unshift(logToBringBack);
+                        saveHistory(historyData);
+                        logInboundAudit('inbound_log_returned_after_cancel', {
+                            logId: String(logToBringBack.id),
+                            item: logToBringBack.item || '',
+                            count: logToBringBack.count || ''
+                        });
+                        renderHistoryTable();
+                        renderInventoryPanel();
+                    }
+                }
             }
         });
     }
@@ -11672,7 +11791,11 @@ document.addEventListener('DOMContentLoaded', () => {
             cachedArchiveIndex = newIndex;
 
             saveOutboundHistory(keepOut);
-            saveHistory(keepIn);
+            saveHistory(keepIn, { deletedIds: archiveIn.map(log => log.id).filter(Boolean) });
+            logInboundAudit('inbound_archived', {
+                archivedCount: archiveIn.length,
+                days: days
+            });
             cachedProductStockMap = null;
 
             renderHistoryTable();
