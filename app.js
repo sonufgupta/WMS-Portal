@@ -4978,7 +4978,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
 
                     odaBadge.style.display = 'flex';
-                    odaBadge.innerHTML = `<span style="font-weight:800;font-family:var(--font-mono);margin-right:4px;">PIN ${escapeHtml(String(pincode))}:</span> ${statusHtml}`;
+                    odaBadge.innerHTML = `<span style="font-weight:800;font-family:var(--font-mono);white-space:nowrap;">PIN ${escapeHtml(String(pincode))}:</span> <span style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;">${statusHtml}</span>`;
 
                     if (displayIsAnyOda || activeOutboundSession.odaStatus === 'Not Found') {
                         odaBadge.style.backgroundColor = 'rgba(244, 63, 94, 0.1)';

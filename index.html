@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#4f46e5">
-    <link rel="stylesheet" href="style.css?v=2026-12-31b">
+    <link rel="stylesheet" href="style.css?v=2026-12-31c">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -421,8 +421,8 @@
                     <div id="inboundActiveState" style="width: 100%; display: none; flex-direction: column; gap: 24px;">
                         <!-- Session Info Locking Bar -->
                         <div class="session-bar-card" style="display: flex; flex-direction: column; gap: 16px; align-items: stretch; width: 100%;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
-                                <div style="display: flex; align-items: center; gap: 30px;">
+                            <div class="session-bar-top" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; width: 100%; min-width: 0;">
+                                <div class="session-meta-grid">
                                     <div class="session-detail-item">
                                         <span class="detail-label">VEHICLE NO.</span>
                                         <span class="detail-val" id="activeSessionVehicle">MH-04-GP-1234</span>
@@ -432,7 +432,7 @@
                                         <span class="detail-val font-mono" id="activeSessionProgress">0 / 0 Scanned</span>
                                     </div>
                                 </div>
-                                <div style="display: flex; gap: 12px; align-items: center;">
+                                <div class="session-actions-bar">
                                     <button type="button" class="btn-secondary" id="openAddProductToActiveSessionModalBtn" style="border-color: var(--accent-blue); color: var(--accent-blue); padding: 10px 16px; display: flex; align-items: center; gap: 8px;">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 16px; height: 16px; stroke-width: 2.5;">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -452,8 +452,8 @@
                             </div>
 
                             <!-- List of configured items table -->
-                            <div style="width: 100%; overflow-x: auto;">
-                                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                            <div class="table-container session-table-scroll" style="width: 100%; overflow: auto; -webkit-overflow-scrolling: touch;">
+                                <table class="session-items-table" style="width: 100%; border-collapse: collapse; text-align: left;">
                                     <thead>
                                         <tr style="border-bottom: 2px solid var(--border-color); color: var(--text-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
                                             <th style="padding: 10px 8px; width: 40%;">Active Item</th>
@@ -668,8 +668,8 @@
                     <div id="outboundActiveState" style="width: 100%; display: none; flex-direction: column; gap: 24px;">
                         <!-- Session Info Locking Bar -->
                         <div class="session-bar-card" style="display: flex; flex-direction: column; gap: 16px; align-items: stretch; width: 100%;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
-                                <div style="display: flex; align-items: center; gap: 30px;">
+                            <div class="session-bar-top" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; width: 100%; min-width: 0;">
+                                <div class="session-meta-grid">
                                     <div class="session-detail-item">
                                         <span class="detail-label">SHOP NAME</span>
                                         <span class="detail-val" id="activeOutboundShop">Shop Name</span>
@@ -691,7 +691,7 @@
                                         <span class="detail-val font-mono" id="activeOutboundBoxesCount" style="color: var(--accent-blue);">0 Boxes</span>
                                     </div>
                                 </div>
-                                <div style="display: flex; gap: 12px; align-items: center;">
+                                <div class="session-actions-bar">
                                     <div id="odaIndicatorBadge" style="display: none; align-items: center; justify-content: center; font-weight: 800; font-size: 0.82rem; padding: 10px 18px; border-radius: var(--radius-sm); border-style: solid; border-width: 2px; text-transform: uppercase;">
                                         <!-- Will be populated dynamically -->
                                     </div>
@@ -718,8 +718,8 @@
                             </div>
 
                             <!-- Active items display table -->
-                            <div class="table-container" style="max-height: 150px; overflow-y: auto;">
-                                <table class="portal-table" style="width: 100%;">
+                            <div class="table-container session-table-scroll" style="max-height: 180px; overflow: auto; -webkit-overflow-scrolling: touch; width: 100%;">
+                                <table class="portal-table session-items-table" style="width: 100%;">
                                     <thead>
                                         <tr style="font-size: 0.75rem; text-transform: uppercase;">
                                             <th>Product Name</th>
@@ -1720,7 +1720,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
     <!-- PDF.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js" defer></script>
-    <script src="app.js?v=2026-12-31b" defer></script>
+    <script src="app.js?v=2026-12-31c" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">
