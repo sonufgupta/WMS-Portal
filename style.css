@@ -1550,45 +1550,96 @@ html, body, .app-container, .main-panel {
 
     .inbound-grid {
         grid-template-columns: minmax(0, 1fr) !important;
+        gap: 14px !important;
     }
 
-    .session-bar-card {
-        padding: 12px !important;
+    .inbound-grid > .dashboard-card {
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 14px !important;
         gap: 12px !important;
-        width: 100%;
-        min-width: 0;
-        max-width: 100%;
-        overflow: hidden;
+        overflow: visible !important;
+    }
+
+    #sessionBoxesContainer,
+    #outboundSessionBoxesContainer {
+        height: auto !important;
+        min-height: 150px;
+        max-height: 62dvh;
+        overflow-x: auto !important;
+        overflow-y: auto !important;
+        gap: 12px !important;
+        margin-top: 10px !important;
+    }
+
+    #inboundActiveState,
+    #outboundActiveState {
+        gap: 14px !important;
+        height: auto !important;
+        min-height: 0 !important;
+    }
+
+    #inboundActiveState > *,
+    #outboundActiveState > * {
+        flex-shrink: 0 !important;
+    }
+
+    /* Fix flex collapse: NEVER put overflow:hidden on a flex child without flex-shrink:0 */
+    .session-bar-card {
+        flex: 0 0 auto !important;
+        flex-shrink: 0 !important;
+        height: auto !important;
+        min-height: auto !important;
+        overflow: visible !important;
+        padding: 14px !important;
+        gap: 12px !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box;
     }
 
     .session-bar-top {
-        flex-direction: column;
+        display: flex !important;
+        flex-direction: column !important;
         align-items: stretch !important;
         gap: 12px !important;
+        padding-bottom: 12px !important;
+        width: 100% !important;
     }
 
     .session-meta-grid {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 10px 12px !important;
-        width: 100%;
+        width: 100% !important;
     }
 
     .session-detail-item {
+        background: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        padding: 8px 10px;
         min-width: 0;
         overflow-wrap: anywhere;
     }
 
+    .session-detail-item .detail-label {
+        font-size: 0.62rem !important;
+        letter-spacing: 0.05em;
+    }
+
     .session-detail-item .detail-val {
-        font-size: 0.85rem;
+        font-size: 0.86rem !important;
         line-height: 1.25;
+        margin-top: 2px;
     }
 
     .session-actions-bar {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 8px !important;
-        width: 100%;
+        width: 100% !important;
     }
 
     .session-actions-bar > #odaIndicatorBadge,
@@ -1601,40 +1652,288 @@ html, body, .app-container, .main-panel {
         text-align: center;
     }
 
-    .session-actions-bar > button {
+    .session-actions-bar > #endOutboundSessionBtn,
+    .session-actions-bar > #endInboundSessionBtn {
+        order: 3;
+    }
+
+    .session-meta-grid > .session-detail-item:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    #btnMarkNoSerialDamaged {
         width: 100% !important;
-        justify-content: center;
-        padding: 9px 10px !important;
-        font-size: 0.78rem !important;
-        white-space: normal;
-        line-height: 1.2;
     }
 
     #odaIndicatorBadge {
         flex-wrap: wrap !important;
         gap: 4px 6px !important;
-        padding: 8px 12px !important;
+        padding: 9px 12px !important;
         font-size: 0.76rem !important;
         line-height: 1.3;
         white-space: normal;
+        border-radius: 10px !important;
         box-sizing: border-box;
     }
 
     #giantLogisticsBadge {
-        padding: 8px 12px !important;
+        padding: 9px 12px !important;
         font-size: 0.78rem !important;
+        border-radius: 10px !important;
         box-sizing: border-box;
     }
 
     .session-table-scroll {
         width: 100% !important;
         max-width: 100%;
-        overflow-x: auto !important;
+        max-height: 220px !important;
+        overflow: auto !important;
         -webkit-overflow-scrolling: touch;
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        background: var(--bg-card);
     }
 
     .session-items-table {
-        min-width: 480px;
+        min-width: 460px;
+    }
+
+    /* ---------- Global Vivo V70 / Android Phone Button & Input System ---------- */
+    .app-container,
+    .main-panel {
+        height: 100dvh !important;
+    }
+
+    .app-sidebar {
+        height: 100dvh !important;
+        max-width: 82vw;
+    }
+
+    .content-section.active {
+        padding: 12px 12px 88px 12px !important;
+        box-sizing: border-box;
+    }
+
+    .app-header {
+        height: 54px !important;
+        min-height: 54px !important;
+        padding: 0 10px !important;
+    }
+
+    .menu-toggle,
+    .theme-btn {
+        width: 38px !important;
+        height: 38px !important;
+        min-width: 38px !important;
+        min-height: 38px !important;
+        border-radius: 10px !important;
+        padding: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    /* Prevent Chrome auto-zoom on Android when tapping inputs */
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    input[type="email"],
+    input[type="password"],
+    input[type="search"],
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+
+    /* Consistent sizing for primary/secondary/danger buttons across all pages */
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger,
+    .btn-secondary-link,
+    .session-actions-bar > button {
+        min-height: 40px !important;
+        padding: 9px 12px !important;
+        font-size: 0.8rem !important;
+        font-weight: 700 !important;
+        line-height: 1.25 !important;
+        border-radius: 10px !important;
+        gap: 6px !important;
+        box-sizing: border-box !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .btn-primary svg,
+    .btn-secondary svg,
+    .btn-danger svg,
+    .session-actions-bar > button svg {
+        width: 15px !important;
+        height: 15px !important;
+        flex-shrink: 0 !important;
+    }
+
+    /* Keep square "+" icon buttons compact and crisp */
+    #btnAddNewWosProduct,
+    #openAddItemModalBtnInModal,
+    #openAddItemModalBtnInActiveModal {
+        width: 42px !important;
+        height: 42px !important;
+        min-width: 42px !important;
+        min-height: 42px !important;
+        padding: 0 !important;
+        flex-shrink: 0 !important;
+    }
+
+    /* Compact inline small action buttons (table rows, cards, modal headers, trash/ODA) */
+    .btn-clear-all,
+    .btn-mobile-action,
+    .btn-download-excel,
+    .btn-download-outbound-excel,
+    .btn-email-now-outbound,
+    .btn-restore-outbound-log,
+    .btn-delete-inbound-log,
+    .btn-toggle-outbound-mark,
+    .btn-show-outbound-box-details,
+    .btn-archive-seq-barcode,
+    .btn-prev-seq-barcode,
+    .btn-skip-to-single-mode,
+    .btn-clear-product-serials,
+    .btn-download-oda-file,
+    .btn-delete-oda-file,
+    .btn-restore-serial,
+    .btn-permanent-delete-serial,
+    .btn-delete-inventory-serial,
+    .btn-add-alternative-sku,
+    .btn-outbound-add-alternative-sku {
+        min-height: 36px !important;
+        padding: 6px 10px !important;
+        font-size: 0.74rem !important;
+        line-height: 1.2 !important;
+        border-radius: 8px !important;
+        gap: 5px !important;
+        white-space: nowrap !important;
+    }
+
+    /* Keep history card action buttons neat and balanced */
+    .mobile-log-card-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 7px !important;
+    }
+
+    .mobile-log-card-actions > button {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 110px;
+        justify-content: center;
+    }
+
+    /* Compact modal close (X) buttons for easy thumb tap */
+    .modal-close,
+    .close-modal {
+        width: 36px !important;
+        height: 36px !important;
+        min-width: 36px !important;
+        min-height: 36px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border-radius: 8px !important;
+        padding: 0 !important;
+        font-size: 1.4rem !important;
+    }
+
+    /* Ensure Inventory search row stays on one neat line */
+    #sectionInventory #inventorySearchBtn {
+        width: auto !important;
+        flex-shrink: 0 !important;
+        padding: 9px 14px !important;
+    }
+
+    /* Damage WOS inputs never overflow on narrow phones */
+    #sectionDamage input,
+    #sectionDamage select {
+        min-width: 0 !important;
+    }
+
+    /* WOS Back button stays compact, not full-width */
+    #btnBackToInboundLogs {
+        width: auto !important;
+        min-height: 36px !important;
+        padding: 7px 12px !important;
+        font-size: 0.78rem !important;
+    }
+
+    /* Overview Edit button stays compact on right side of heading */
+    #btnEditStockRegister {
+        width: auto !important;
+        min-height: 34px !important;
+        padding: 6px 12px !important;
+        font-size: 0.76rem !important;
+    }
+
+    /* Export MIS Excel button stays neat & full width below heading */
+    #btnExportMisReportExcel {
+        width: 100% !important;
+    }
+
+    /* Clear All / small header buttons stay compact */
+    #clearAllInboundSerialsBtn {
+        width: auto !important;
+        min-height: 34px !important;
+        padding: 6px 10px !important;
+        font-size: 0.73rem !important;
+    }
+
+    /* Stock Overview header buttons balanced heights */
+    .overview-header-actions > button {
+        min-height: 38px !important;
+        padding: 8px 10px !important;
+        font-size: 0.75rem !important;
+    }
+
+    /* Compact card icon badges */
+    .card-icon {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+    }
+
+    /* Keep modal footers clean thumb-friendly full-width buttons */
+    .modal-footer {
+        display: flex !important;
+        flex-direction: column-reverse !important;
+        gap: 8px !important;
+    }
+
+    .modal-footer > button {
+        width: 100% !important;
+        min-height: 42px !important;
+    }
+
+    /* Giant Logistics Popup buttons clean on phone */
+    #giantLogisticsPopupBox {
+        width: calc(100vw - 24px) !important;
+        max-width: 380px !important;
+        padding: 22px 18px !important;
+    }
+
+    #giantLogisticsPopupBox .gl-btn-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+
+    #giantLogisticsPopupBox .gl-btn-row > button {
+        width: 100% !important;
+        min-height: 42px !important;
+    }
+
+    /* Keep sidebar footer buttons comfortably tappable on phone */
+    .sidebar-footer button {
+        min-height: 36px !important;
+        padding: 7px 10px !important;
+        font-size: 0.74rem !important;
     }
 }
 
@@ -1667,5 +1966,6 @@ html, body, .app-container, .main-panel {
 .session-items-table {
     min-width: 480px;
 }
+
 
 

@@ -51,5 +51,5 @@ wahi upload kar dijiye, ya `git revert 9fdabd5` chala dijiye.
 
 ## 5. Cache
 
-Browser purani file na dikhaye, isliye versions bump hain: `style.css?v=2026-12-31c`,
+Browser purani file na dikhaye, isliye versions bump hain: `style.css?v=2026-12-31e`,
 `app.js?v=2026-12-31d`. Aage koi change karne par ye `?v=` badal dijiye.
