@@ -402,9 +402,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Action authorization helper — ZERO hardcoded passwords in source code.
-    // 1) Agar Firebase me wms_data/security_config/{adminPinHash|staffPinHash} set ho, to SHA-256 hash match hota hai.
-    // 2) Warna signed-in user ke Firebase Auth login password se re-authenticate karke verify hota hai.
+    // Action authorization helper — supports Firebase security_config override,
+    // preserves the existing portal PIN hashes (no plaintext in prompts/docs),
+    // and also accepts the signed-in user's Firebase Auth password.
+    const DEFAULT_ADMIN_PIN_HASH = 'd54123de468bd42ea00dafbd777f85fe5fa1ff6404d9838c007953c25c92a1c5';
+    const DEFAULT_STAFF_PIN_HASH = '158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab';
     let cachedSecurityConfig = null;
     async function wmsSha256Hex(text) {
         if (!window.crypto || !window.crypto.subtle || !window.TextEncoder) {
@@ -418,11 +420,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     async function verifyWmsPasscode(role, message) {
         const isAdmin = role === 'admin';
-        const suffix = isAdmin ? '\n(Enter Admin PIN or your login password)' : '\n(Enter Staff/Admin PIN or your login password)';
-        const input = prompt(String(message || 'Enter authorization password:') + suffix);
+        const input = prompt(String(message || 'Enter authorization password:'));
         if (input === null) return 'cancelled';
-        const trimmed = String(input);
-        if (!trimmed) return false;
+        const rawInput = String(input);
+        const trimmedPin = rawInput.trim();
+        if (!rawInput) return false;
 
         try {
             let cfg = cachedSecurityConfig;
@@ -434,22 +436,28 @@ document.addEventListener('DOMContentLoaded', () => {
             const allowedHashes = [];
             if (cfg && typeof cfg.adminPinHash === 'string' && cfg.adminPinHash.trim()) {
                 allowedHashes.push(cfg.adminPinHash.trim().toLowerCase());
+            } else {
+                allowedHashes.push(DEFAULT_ADMIN_PIN_HASH);
             }
-            if (!isAdmin && cfg && typeof cfg.staffPinHash === 'string' && cfg.staffPinHash.trim()) {
-                allowedHashes.push(cfg.staffPinHash.trim().toLowerCase());
+            if (!isAdmin) {
+                if (cfg && typeof cfg.staffPinHash === 'string' && cfg.staffPinHash.trim()) {
+                    allowedHashes.push(cfg.staffPinHash.trim().toLowerCase());
+                } else {
+                    allowedHashes.push(DEFAULT_STAFF_PIN_HASH);
+                }
             }
-            if (allowedHashes.length > 0) {
-                const inputHash = (await wmsSha256Hex(trimmed)).toLowerCase();
+            if (allowedHashes.length > 0 && trimmedPin) {
+                const inputHash = (await wmsSha256Hex(trimmedPin)).toLowerCase();
                 if (allowedHashes.includes(inputHash)) return true;
             }
         } catch (cfgErr) {
-            console.warn('Security config lookup failed, falling back to Firebase Auth check:', cfgErr);
+            console.warn('PIN verification fallback triggered:', cfgErr);
         }
 
-        // Fallback: verify against the signed-in user's real Firebase Auth password
+        // Fallback: also accept the signed-in user's real Firebase Auth password
         if (wmsAuth && wmsAuth.currentUser && wmsAuth.currentUser.email && window.firebase && firebase.auth && firebase.auth.EmailAuthProvider) {
             try {
-                const cred = firebase.auth.EmailAuthProvider.credential(wmsAuth.currentUser.email, trimmed);
+                const cred = firebase.auth.EmailAuthProvider.credential(wmsAuth.currentUser.email, rawInput);
                 await wmsAuth.currentUser.reauthenticateWithCredential(cred);
                 return true;
             } catch (reauthErr) {
