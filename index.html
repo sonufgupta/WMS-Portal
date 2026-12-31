@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#4f46e5">
-    <link rel="stylesheet" href="style.css?v=2026-12-31a">
+    <link rel="stylesheet" href="style.css?v=2026-12-31b">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -261,9 +261,10 @@
                 <section class="content-section active" id="sectionOverview" style="padding: 24px; box-sizing: border-box; height: 100%; overflow-y: auto;">
                     <div style="display: flex; flex-direction: column; gap: 24px; width: 100%;">
                         <!-- Statistics & Stock Overview Card -->
-                        <div class="dashboard-card" style="width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 20px; justify-content: flex-start; overflow: hidden; height: calc(100vh - var(--header-height) - 48px); min-height: 460px; flex-shrink: 0;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; flex-shrink: 0; width: 100%;">
+                        <div class="dashboard-card overview-main-card" style="width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 20px; justify-content: flex-start; overflow: hidden; height: calc(100vh - var(--header-height) - 48px); min-height: 460px; flex-shrink: 0;">
+                            <div class="overview-card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 12px; flex-shrink: 0; width: 100%;">
                                 <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0;">Stock Overview</h3>
+                                <div class="overview-header-actions">
                                 <button type="button" id="btnDownloadStockReportExcel" class="btn-primary" style="background: rgba(79, 70, 229, 0.1); border: 1px solid var(--accent-emerald); color: var(--accent-emerald); padding: 6px 12px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-style: solid; height: auto;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -283,32 +284,34 @@
                                     </svg>
                                     <span>Email Report</span>
                                 </button>
+                                </div>
                             </div>
 
                             <!-- Summary Cards Side-by-Side -->
-                            <div style="display: flex; gap: 12px; flex-shrink: 0; width: 100%; flex-wrap: wrap;"><div style="flex: 1; min-width: 110px; background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
+                            <div class="overview-kpi-grid">
+                                <div class="overview-kpi-card" style="background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
                                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Available Stock</span>
-                                    <span style="font-size: 1.4rem; font-weight: 800; color: var(--accent-emerald);" id="inventoryTotalItems">0</span>
+                                    <span class="overview-kpi-value" style="font-size: 1.4rem; font-weight: 800; color: var(--accent-emerald);" id="inventoryTotalItems">0</span>
                                 </div>
-                                <div style="flex: 1; min-width: 110px; background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
+                                <div class="overview-kpi-card" style="background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
                                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Unique Items</span>
-                                    <span style="font-size: 1.4rem; font-weight: 800; color: var(--text-primary);" id="inventoryUniqueProducts">0</span>
+                                    <span class="overview-kpi-value" style="font-size: 1.4rem; font-weight: 800; color: var(--text-primary);" id="inventoryUniqueProducts">0</span>
                                 </div>
-                                <div style="flex: 1; min-width: 110px; background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
+                                <div class="overview-kpi-card" style="background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
                                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Total Boxes</span>
-                                    <span style="font-size: 1.4rem; font-weight: 800; color: var(--accent-purple);" id="inventoryTotalBoxes">0</span>
+                                    <span class="overview-kpi-value" style="font-size: 1.4rem; font-weight: 800; color: var(--accent-purple);" id="inventoryTotalBoxes">0</span>
                                 </div>
-                                <div style="flex: 1; min-width: 110px; background: rgba(245, 158, 11, 0.05); border: 1px solid rgba(245, 158, 11, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
+                                <div class="overview-kpi-card" style="background: rgba(245, 158, 11, 0.05); border: 1px solid rgba(245, 158, 11, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
                                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Total Weight</span>
-                                    <span style="font-size: 1.4rem; font-weight: 800; color: var(--accent-amber);" id="inventoryTotalWeight">0.00 kg</span>
+                                    <span class="overview-kpi-value" style="font-size: 1.4rem; font-weight: 800; color: var(--accent-amber);" id="inventoryTotalWeight">0.00 kg</span>
                                 </div>
-                                <div style="flex: 1; min-width: 110px; background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
+                                <div class="overview-kpi-card" style="background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.12); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
                                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Out of Stock</span>
-                                    <span style="font-size: 1.4rem; font-weight: 800; color: var(--accent-rose);" id="inventoryOutOfStockCount">0</span>
+                                    <span class="overview-kpi-value" style="font-size: 1.4rem; font-weight: 800; color: var(--accent-rose);" id="inventoryOutOfStockCount">0</span>
                                 </div>
-                                <div style="flex: 1; min-width: 110px; background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.25); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
+                                <div class="overview-kpi-card" style="background: rgba(79, 70, 229, 0.05); border: 1px solid rgba(79, 70, 229, 0.25); padding: 10px 14px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 4px;">
                                     <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Total Damaged</span>
-                                    <span style="font-size: 1.4rem; font-weight: 800; color: var(--accent-rose);" id="inventoryTotalDamaged">0</span>
+                                    <span class="overview-kpi-value" style="font-size: 1.4rem; font-weight: 800; color: var(--accent-rose);" id="inventoryTotalDamaged">0</span>
                                 </div>
                             </div>
 
@@ -323,14 +326,14 @@
                                         <span>Edit</span>
                                     </button>
                                 </div>
-                                <div class="table-container" style="border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow-y: auto; background: var(--bg-primary); flex: 1; width: 100%;">
-                                    <table class="portal-table" style="font-size: 0.85rem; margin: 0; width: 100%;">
+                                <div class="table-container stock-register-scroll" style="border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: auto; -webkit-overflow-scrolling: touch; background: var(--bg-primary); flex: 1; width: 100%;">
+                                    <table class="portal-table stock-register-table" style="font-size: 0.85rem; margin: 0; width: 100%;">
                                         <thead style="position: sticky; top: 0; background: var(--bg-card); z-index: 10; border-bottom: 1px solid var(--border-color);">
                                             <tr>
                                                 <th style="padding: 10px 12px; font-weight: 700; text-align: left;">Product Name</th>
-                                                <th style="padding: 10px 12px; font-weight: 700; text-align: center; width: 90px; color: var(--accent-emerald);">Fresh PC</th>
-                                                <th style="padding: 10px 12px; font-weight: 700; text-align: center; width: 100px; color: var(--accent-rose);">Damaged PC</th>
-                                                <th style="padding: 10px 12px; font-weight: 700; text-align: center; width: 90px;">Total PC</th>
+                                                <th style="padding: 10px 12px; font-weight: 700; text-align: right; width: 112px; color: var(--accent-emerald); white-space: nowrap;">Fresh PC</th>
+                                                <th style="padding: 10px 12px; font-weight: 700; text-align: right; width: 105px; color: var(--accent-rose); white-space: nowrap;">Damaged PC</th>
+                                                <th style="padding: 10px 12px; font-weight: 700; text-align: right; width: 88px; white-space: nowrap;">Total PC</th>
                                                 <th style="padding: 10px 12px; font-weight: 700; text-align: right; width: 140px; color: var(--accent-amber);">Total Weight</th>
                                             </tr>
                                         </thead>
@@ -351,7 +354,7 @@
                     <div id="inboundInactiveState" style="width: 100%; display: flex; flex-direction: column; gap: 24px;">
 
                         <!-- Dynamic working session banner container -->
-                        <div id="inboundAlreadyWorkingBanner" style="display: none; background: rgba(245, 158, 11, 0.06); border: 1px solid rgba(245, 158, 11, 0.25); padding: 24px; border-radius: var(--radius-xl); align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px;">
+                        <div class="mobile-stack-banner" id="inboundAlreadyWorkingBanner" style="display: none; background: rgba(245, 158, 11, 0.06); border: 1px solid rgba(245, 158, 11, 0.25); padding: 24px; border-radius: var(--radius-xl); align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px;">
                             <div style="display: flex; align-items: center; gap: 16px;">
                                 <div style="background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); width: 48px; height: 48px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 24px; height: 24px; stroke-width: 2.5;">
@@ -368,7 +371,7 @@
                             </button>
                         </div>
 
-                        <div class="welcome-container" id="inboundWelcomeContainer" style="padding: 30px; display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
+                        <div class="welcome-container mobile-stack-banner" id="inboundWelcomeContainer" style="padding: 30px; display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
                             <div style="display: flex; align-items: center; gap: 20px;">
                                 <div class="welcome-icon" style="background-color: var(--accent-emerald-glow); color: var(--accent-emerald); width: 56px; height: 56px; min-width: 56px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 28px; height: 28px; stroke-width: 2.5;">
@@ -527,7 +530,7 @@
 
                             <!-- Right: Scanned serials grouped in Box Cards -->
                              <div class="dashboard-card table-card" style="height: 520px; display: flex; flex-direction: column; padding: 28px; overflow: hidden;">
-                                <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                                <div class="card-header mobile-header-wrap" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
                                     <div style="display: flex; align-items: center; gap: 16px;">
                                         <div class="card-icon blue" style="width:38px; height:38px; min-width: 38px;">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:18px; height:18px;">
@@ -576,7 +579,7 @@
                     <div id="outboundInactiveState" style="width: 100%; display: flex; flex-direction: column; gap: 24px;">
 
                         <!-- Dynamic working session banner container -->
-                        <div id="outboundAlreadyWorkingBanner" style="display: none; background: rgba(245, 158, 11, 0.06); border: 1px solid rgba(245, 158, 11, 0.25); padding: 24px; border-radius: var(--radius-xl); align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px;">
+                        <div class="mobile-stack-banner" id="outboundAlreadyWorkingBanner" style="display: none; background: rgba(245, 158, 11, 0.06); border: 1px solid rgba(245, 158, 11, 0.25); padding: 24px; border-radius: var(--radius-xl); align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px;">
                             <div style="display: flex; align-items: center; gap: 16px;">
                                 <div style="background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); width: 48px; height: 48px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 24px; height: 24px; stroke-width: 2.5;">
@@ -593,7 +596,7 @@
                             </button>
                         </div>
 
-                        <div class="welcome-container" id="outboundWelcomeContainer" style="padding: 30px; display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
+                        <div class="welcome-container mobile-stack-banner" id="outboundWelcomeContainer" style="padding: 30px; display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
                             <div style="display: flex; align-items: center; gap: 20px;">
                                 <div class="welcome-icon" style="background-color: var(--accent-blue-glow); color: var(--accent-blue); width: 56px; height: 56px; min-width: 56px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 28px; height: 28px; stroke-width: 2.5;">
@@ -793,7 +796,7 @@
 
                             <!-- Right: Scanned serials grouped in Box Cards -->
                              <div class="dashboard-card table-card" style="height: 520px; display: flex; flex-direction: column; padding: 28px; overflow: hidden;">
-                                <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                                <div class="card-header mobile-header-wrap" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%;">
                                     <div style="display: flex; align-items: center; gap: 16px;">
                                         <div class="card-icon blue" style="width:38px; height:38px; min-width: 38px;">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:18px; height:18px;">
@@ -824,7 +827,7 @@
                 <!-- 3. WITHOUT SERIAL NUMBER INWARD SECTION -->
                 <section class="content-section" id="sectionWithoutSerialInbound" style="display: none; padding: 24px; box-sizing: border-box; height: 100%; overflow-y: auto; width: 100%;">
                     <div class="welcome-container" style="max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; width: 100%;">
-                        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 16px; width: 100%;">
+                        <div class="mobile-header-wrap" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 16px; width: 100%;">
                             <div style="display: flex; align-items: center; gap: 16px;">
                                 <button type="button" id="btnBackToInboundLogs" class="btn-secondary" style="padding: 8px 12px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border-color); height: auto;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
@@ -920,9 +923,9 @@
                         }
                     </style>
                     <div style="display: flex; flex-direction: column; gap: 24px; width: 100%;">
-                        <div class="inventory-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; width: 100%; min-height: 500px;">
+                        <div class="inventory-grid inventory-two-col">
                             <!-- Left Column: Stock Serials List -->
-                            <div class="dashboard-card" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; height: 680px; overflow: hidden;">
+                            <div class="dashboard-card inventory-panel-card" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; height: 680px; overflow: hidden;">
                                 <div style="display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 16px;">
                                     <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0;">Stock Serials List</h3>
 
@@ -942,7 +945,7 @@
                             </div>
 
                             <!-- Right Column: Deleted Serials (Trash Bin) -->
-                            <div class="dashboard-card" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; height: 680px; overflow: hidden; border: 1px dashed rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.01);">
+                            <div class="dashboard-card inventory-panel-card" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; height: 680px; overflow: hidden; border: 1px dashed rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.01);">
                                 <div style="display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 16px;">
                                     <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--accent-rose); margin: 0; display: flex; align-items: center; gap: 8px;">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 20px; height: 20px;">
@@ -966,7 +969,7 @@
                 <section class="content-section" id="sectionMisReport" style="display: none; padding: 24px; box-sizing: border-box; height: 100%; overflow-y: auto;">
                     <div style="display: flex; flex-direction: column; gap: 24px; width: 100%;">
                         <div class="dashboard-card" style="width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 20px; justify-content: flex-start; overflow: hidden; height: auto; flex-shrink: 0;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; flex-shrink: 0; width: 100%;">
+                            <div class="mobile-header-wrap" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; flex-shrink: 0; width: 100%;">
                                 <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin: 0;">Mixed Inventory MIS Report Generator</h3>
                                 <button type="button" id="btnExportMisReportExcel" class="btn-primary" style="background: rgba(79, 70, 229, 0.1); border: 1px solid var(--accent-emerald); color: var(--accent-emerald); padding: 6px 12px; border-radius: var(--radius-sm); font-size: 0.8rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-style: solid; height: auto;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
@@ -992,7 +995,7 @@
                                     <label style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary);">To Date</label>
                                     <input type="date" id="misToDate" style="width: 100%; padding: 8px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); color: var(--text-primary); font-size: 0.85rem; font-family: inherit;">
                                 </div>
-                                <div style="flex: 0 0 auto; display: flex; align-items: flex-end;">
+                                <div class="mobile-full-btn-wrap" style="flex: 0 0 auto; display: flex; align-items: flex-end;">
                                     <button type="button" id="btnGenerateMisReport" class="btn-primary" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 700; border-radius: var(--radius-sm);">
                                         Filter & View
                                     </button>
@@ -1000,7 +1003,7 @@
                             </div>
 
                             <!-- Live preview section -->
-                            <div class="table-container" style="max-height: 400px; overflow-y: auto; width: 100%; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+                            <div class="table-container" style="max-height: 400px; overflow: auto; -webkit-overflow-scrolling: touch; width: 100%; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
                                 <table class="portal-table" id="misReportTable" style="width: 100%; border-collapse: collapse;">
                                     <thead>
                                         <tr>
@@ -1058,7 +1061,7 @@
                             </div>
 
                             <!-- Scanner Input Row -->
-                            <div style="display: flex; gap: 12px; align-items: center; background: rgba(79, 70, 229, 0.02); border: 1px dashed rgba(79, 70, 229, 0.3); padding: 16px; border-radius: var(--radius-md);">
+                            <div class="damage-scan-row" style="background: rgba(79, 70, 229, 0.02); border: 1px dashed rgba(79, 70, 229, 0.3); padding: 16px; border-radius: var(--radius-md);">
                                 <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
                                     <label style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">Scan Damaged Product Serial Number</label>
                                     <input type="text" id="damageSerialInput" placeholder="Scan or enter damaged serial number..." style="width: 100%; padding: 10px 14px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); color: var(--text-primary); font-size: 0.9rem; font-family: var(--font-mono); outline: none;">
@@ -1132,7 +1135,7 @@
                                     </svg>
                                     <span>ODA Pincode Register</span>
                                 </h3>
-                                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                                <div class="oda-header-actions" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                                     <button type="button" id="btnDownloadSampleOdaTemplate" class="btn-primary" style="background: rgba(79, 70, 229, 0.1); border: 1px solid rgba(79, 70, 229, 0.3); color: var(--accent-blue); padding: 8px 16px; font-size: 0.8rem; font-weight: 700; border-radius: var(--radius-sm); cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Download sample format Excel file">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 14px; height: 14px; stroke-width: 2.5;">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1152,7 +1155,7 @@
                             </div>
 
                             <!-- File Upload Area -->
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                            <div class="oda-upload-grid">
                                 <div id="odaDropZone" style="border: 2px dashed rgba(79, 70, 229, 0.3); background: rgba(79, 70, 229, 0.02); padding: 32px 16px; border-radius: var(--radius-md); text-align: center; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; transition: var(--transition-smooth);">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width: 40px; height: 40px; color: var(--accent-blue);">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -1220,7 +1223,7 @@
                                 <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--text-secondary); margin: 0;">
                                     Active ODA Database (<span id="odaRecordsCount">0</span> total pincodes)
                                 </h4>
-                                <input type="text" id="odaSearchInput" placeholder="Search pincode, courier or file name..." style="padding: 8px 12px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); color: var(--text-primary); font-size: 0.8rem; outline: none; width: 260px;">
+                                <input type="text" id="odaSearchInput" placeholder="Search pincode, courier or file name..." style="padding: 8px 12px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); color: var(--text-primary); font-size: 0.8rem; outline: none; width: 100%; max-width: 280px;">
                             </div>
                             <div class="table-container" style="border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow-x: auto; max-height: 400px;">
                                 <table class="portal-table" style="width: 100%; border-collapse: collapse; text-align: left;">
@@ -1614,8 +1617,8 @@
                 <h3>Edit Product Stock Register</h3>
                 <button class="modal-close" id="closeEditStockRegisterModalBtn" aria-label="Close modal">&times;</button>
             </div>
-            <div style="overflow-y: auto; flex: 1; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-                <table class="portal-table" style="width: 100%; margin: 0; font-size: 0.85rem;">
+            <div style="overflow: auto; -webkit-overflow-scrolling: touch; flex: 1; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+                <table class="portal-table" style="width: 100%; min-width: 480px; margin: 0; font-size: 0.85rem;">
                     <thead style="position: sticky; top: 0; z-index: 5;">
                         <tr>
                             <th style="padding: 10px 12px; font-weight: 700; text-align: left;">Product Name</th>
@@ -1717,7 +1720,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
     <!-- PDF.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js" defer></script>
-    <script src="app.js?v=2026-12-31a" defer></script>
+    <script src="app.js?v=2026-12-31b" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">

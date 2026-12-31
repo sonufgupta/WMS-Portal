@@ -7487,18 +7487,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 const isOut = item.freshCount === 0;
 
                 const qtyHtml = isOut
-                    ? `<span style="color: var(--accent-rose); font-weight: 800; background: rgba(244, 63, 94, 0.08); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(244, 63, 94, 0.15); font-size: 0.72rem; text-transform: uppercase;">Out of Stock</span>`
+                    ? `<span style="color: var(--accent-rose); font-weight: 800; background: rgba(244, 63, 94, 0.08); padding: 3px 7px; border-radius: 4px; border: 1px solid rgba(244, 63, 94, 0.15); font-size: 0.68rem; text-transform: uppercase; white-space: nowrap; display: inline-block;">Out of Stock</span>`
                     : item.freshCount;
 
                 return `
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05); ${isOut ? 'opacity: 0.75;' : ''}">
-                        <td style="padding: 10px 8px; font-weight: 700; color: var(--text-primary);" title="${item.name}">
-                            <span style="border-left: 3px solid ${isOut ? 'var(--accent-rose)' : theme.text}; padding-left: 6px;">${item.name}</span>
+                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05); ${isOut ? 'opacity: 0.78;' : ''}">
+                        <td style="padding: 10px 8px; font-weight: 700; color: var(--text-primary); min-width: 170px;" title="${escapeHtmlAttr(item.name)}">
+                            <span style="border-left: 3px solid ${isOut ? 'var(--accent-rose)' : theme.text}; padding-left: 6px; display: inline-block;">${escapeHtml(item.name)}</span>
                         </td>
-                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: var(--accent-emerald);">${qtyHtml}</td>
-                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: var(--accent-rose);">${item.damagedCount}</td>
-                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: var(--text-secondary);">${item.serialsCount}</td>
-                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: ${isOut ? 'var(--text-muted)' : 'var(--accent-emerald)'};">${totalWeight.toFixed(3)} kg</td>
+                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: var(--accent-emerald); white-space: nowrap;">${qtyHtml}</td>
+                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: var(--accent-rose); white-space: nowrap;">${item.damagedCount}</td>
+                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: var(--text-secondary); white-space: nowrap;">${item.serialsCount}</td>
+                        <td class="font-mono" style="padding: 10px 8px; text-align: right; font-weight: 700; color: ${isOut ? 'var(--text-muted)' : 'var(--accent-emerald)'}; white-space: nowrap;">${totalWeight.toFixed(3)} kg</td>
                     </tr>
                 `;
             }).join('');
@@ -7506,7 +7506,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (registerRowsHtml) {
                 registerBody.innerHTML = registerRowsHtml;
             } else {
-                registerBody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-muted); font-style: italic; padding: 20px;">No active stock registered.</td></tr>`;
+                registerBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); font-style: italic; padding: 20px;">No active stock registered.</td></tr>`;
             }
         }
 

@@ -1291,3 +1291,261 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
     color: var(--accent-rose);
     border-color: var(--accent-rose);
 }
+
+/* ---------- 14. PHONE VIEW ALIGNMENT & OVERFLOW FIXES ---------- */
+html, body, .app-container, .main-panel {
+    max-width: 100vw;
+    overflow-x: hidden;
+}
+
+.overview-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.overview-header-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.overview-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 12px;
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.overview-kpi-card {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.overview-kpi-value {
+    font-size: clamp(1.05rem, 1.5vw, 1.4rem);
+    font-weight: 800;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.stock-register-scroll {
+    overflow: auto !important;
+    -webkit-overflow-scrolling: touch;
+}
+
+.stock-register-table {
+    min-width: 520px;
+}
+
+.inventory-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    width: 100%;
+    min-height: 500px;
+}
+
+.oda-upload-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    width: 100%;
+}
+
+.damage-scan-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+@media (max-width: 900px) {
+    .overview-main-card {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        padding: 16px !important;
+        gap: 14px !important;
+    }
+
+    .stock-register-scroll {
+        max-height: 62vh;
+    }
+
+    .inventory-two-col {
+        grid-template-columns: 1fr !important;
+        gap: 16px;
+        min-height: 0;
+    }
+
+    .inventory-panel-card {
+        height: auto !important;
+        max-height: 70vh;
+        min-height: 280px;
+        padding: 16px !important;
+    }
+
+    .oda-upload-grid {
+        grid-template-columns: 1fr !important;
+        gap: 14px;
+    }
+}
+
+@media (max-width: 640px) {
+    .app-header {
+        gap: 8px;
+    }
+
+    .header-left {
+        gap: 8px;
+        flex: 1 1 auto;
+    }
+
+    .header-right {
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
+        flex-shrink: 0;
+    }
+
+    .header-title h1 {
+        font-size: 0.94rem;
+        text-overflow: ellipsis;
+    }
+
+    .dashboard-card {
+        padding: 14px !important;
+        gap: 14px !important;
+    }
+
+    .overview-card-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .overview-header-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+
+    .overview-header-actions > button {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+        padding: 8px 10px !important;
+        font-size: 0.75rem !important;
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    .overview-header-actions > #btnDownloadStockReportExcel {
+        grid-column: 1 / -1;
+    }
+
+    .overview-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .overview-kpi-card {
+        padding: 10px 12px !important;
+    }
+
+    .overview-kpi-value {
+        font-size: clamp(1rem, 4.4vw, 1.25rem) !important;
+    }
+
+    .stock-register-table th,
+    .stock-register-table td {
+        padding: 9px 8px !important;
+        font-size: 0.78rem !important;
+    }
+
+    .mobile-stack-banner {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        padding: 16px !important;
+        gap: 14px !important;
+    }
+
+    .mobile-stack-banner > div {
+        align-items: flex-start !important;
+        gap: 12px !important;
+    }
+
+    .mobile-stack-banner h1 {
+        font-size: 1.3rem !important;
+        line-height: 1.25;
+    }
+
+    .mobile-stack-banner > button,
+    .mobile-full-btn-wrap,
+    .mobile-full-btn-wrap > button,
+    .oda-header-actions,
+    .oda-header-actions > button {
+        width: 100% !important;
+        justify-content: center;
+    }
+
+    .damage-scan-row {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 12px !important;
+        gap: 10px;
+    }
+
+    .damage-scan-row > div {
+        width: 100%;
+        padding-top: 0 !important;
+    }
+
+    .damage-scan-row button {
+        width: 100%;
+    }
+
+    .mobile-header-wrap h1 {
+        font-size: 1.2rem !important;
+        line-height: 1.25;
+    }
+
+    .mobile-header-wrap h3 {
+        font-size: 0.98rem !important;
+    }
+
+    .table-container {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    #wosItemDropdownMenu {
+        width: 100% !important;
+        min-width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    #odaSearchInput {
+        max-width: 100% !important;
+    }
+
+    .modal-overlay {
+        padding: 10px !important;
+    }
+
+    .modal-card,
+    .modal-content {
+        padding: 16px !important;
+        max-height: 92vh;
+        overflow-y: auto;
+    }
+}
+
