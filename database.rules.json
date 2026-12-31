@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "wms_data": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "dispatch_email_queue": {
+        ".indexOn": ["status"]
+      },
+      "dispatch_email_history": {
+        ".indexOn": ["dispatchId"]
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+functions/node_modules/
+
+# Android / Gradle build outputs
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Environment / secrets
+.env
+.env.*
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+*.iml

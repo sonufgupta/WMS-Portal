@@ -260,10 +260,7 @@ public class MainActivity extends Activity {
                 : uri.getHost();
 
         return "https".equalsIgnoreCase(scheme)
-                && (
-                    ALLOWED_HOST.equalsIgnoreCase(host)
-                    || host.endsWith(".vercel.app")
-                );
+                && ALLOWED_HOST.equalsIgnoreCase(host);
     }
 
     private boolean routeUrl(Uri uri) {
@@ -276,12 +273,8 @@ public class MainActivity extends Activity {
                 : uri.getHost();
 
         if (
-                ("https".equalsIgnoreCase(scheme)
-                        || "http".equalsIgnoreCase(scheme))
-                && (
-                    ALLOWED_HOST.equalsIgnoreCase(host)
-                    || host.endsWith(".vercel.app")
-                )
+                "https".equalsIgnoreCase(scheme)
+                && ALLOWED_HOST.equalsIgnoreCase(host)
         ) {
             return false;
         }

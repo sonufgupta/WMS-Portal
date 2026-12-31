@@ -17,6 +17,12 @@ const ROOT = "wms_data";
 const QUEUE_PATH = `${ROOT}/dispatch_email_queue`;
 const CONFIG_PATH = `${ROOT}/email_config`;
 const HISTORY_PATH = `${ROOT}/dispatch_email_history`;
+const STUCK_PROCESSING_TIMEOUT_MS = 10 * 60 * 1000;
+
+function sanitizeExcelCell(value) {
+  const str = String(value ?? "");
+  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+}
 
 function parseAddresses(value) {
   if (Array.isArray(value)) return value.flatMap(parseAddresses);
@@ -80,7 +86,7 @@ async function makeOutboundWorkbook(log) {
 
     const sheet = workbook.addWorksheet(makeSheetName(itemName, usedNames));
 
-    sheet.addRow([header]);
+    sheet.addRow([sanitizeExcelCell(header)]);
     sheet.addRow([]);
     sheet.addRow(["S.No.", "Box Number", "Serial Number", "Product Name"]);
 
@@ -96,13 +102,13 @@ async function makeOutboundWorkbook(log) {
 
         sheet.addRow([
           index + 1,
-          serial.boxNo !== undefined ? `Box ${serial.boxNo}` : "N/A",
-          displaySerial,
-          serial.itemName || itemName
+          serial.boxNo !== undefined ? sanitizeExcelCell(`Box ${serial.boxNo}`) : "N/A",
+          sanitizeExcelCell(displaySerial),
+          sanitizeExcelCell(serial.itemName || itemName)
         ]);
       });
     } else {
-      sheet.addRow([1, "N/A", "No serial numbers packed", itemName]);
+      sheet.addRow([1, "N/A", "No serial numbers packed", sanitizeExcelCell(itemName)]);
     }
 
     sheet.getRow(3).font = { bold: true };
@@ -116,7 +122,7 @@ async function makeOutboundWorkbook(log) {
 
   if (!workbook.worksheets.length) {
     const sheet = workbook.addWorksheet("Outbound");
-    sheet.addRow([header]);
+    sheet.addRow([sanitizeExcelCell(header)]);
     sheet.addRow([]);
     sheet.addRow(["S.No.", "Box Number", "Serial Number", "Product Name"]);
     sheet.addRow([1, "N/A", "No item details available", ""]);
@@ -135,11 +141,39 @@ exports.sendDueDispatchEmails = onSchedule(
   },
   async () => {
     const now = Date.now();
-    const queueSnapshot = await db.ref(QUEUE_PATH).get();
+
+    // Recover jobs stuck in "processing" beyond STUCK_PROCESSING_TIMEOUT_MS
+    const processingSnapshot = await db.ref(QUEUE_PATH)
+      .orderByChild("status")
+      .equalTo("processing")
+      .get();
+
+    if (processingSnapshot.exists()) {
+      const processingJobs = processingSnapshot.val() || {};
+      for (const [queueKey, job] of Object.entries(processingJobs)) {
+        if (!job || !job.processingAt) continue;
+        if (now - Number(job.processingAt) > STUCK_PROCESSING_TIMEOUT_MS) {
+          const attempts = Number(job.attempts || 1);
+          const failed = attempts >= 5;
+          await db.ref(`${QUEUE_PATH}/${queueKey}`).update({
+            status: failed ? "failed" : "pending",
+            dueAt: failed ? job.dueAt : now,
+            lastError: "Recovered from stuck processing state after timeout."
+          });
+          logger.warn("Recovered stuck dispatch email job", { queueKey, attempts, failed });
+        }
+      }
+    }
+
+    const queueSnapshot = await db.ref(QUEUE_PATH)
+      .orderByChild("status")
+      .equalTo("pending")
+      .get();
 
     if (!queueSnapshot.exists()) return;
 
     const queue = queueSnapshot.val() || {};
+    let transporter = null;
 
     for (const [queueKey, job] of Object.entries(queue)) {
       if (
@@ -215,13 +249,15 @@ exports.sendDueDispatchEmails = onSchedule(
         const filename = `${safeShop}_${safeInvoice}_OUTBOUND.xlsx`
           .toUpperCase();
 
-        const transporter = nodemailer.createTransport({
-          service: "gmail",
-          auth: {
-            user: GMAIL_USER.value(),
-            pass: GMAIL_APP_PASSWORD.value()
-          }
-        });
+        if (!transporter) {
+          transporter = nodemailer.createTransport({
+            service: "gmail",
+            auth: {
+              user: GMAIL_USER.value(),
+              pass: GMAIL_APP_PASSWORD.value()
+            }
+          });
+        }
 
         const subject =
           `Outbound Dispatch: ${log.shopName || "Vendor"} - ` +

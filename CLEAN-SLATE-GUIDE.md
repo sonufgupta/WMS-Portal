@@ -5,7 +5,7 @@
 Sidebar me sabse neeche **"Clean Slate (Delete All Data)"** button hai (laal).
 
 1. Button dabaiye.
-2. Password: **1998**
+2. Authorization ke liye apna **Firebase login password** ya Firebase me configured **Admin PIN** (`wms_data/security_config/adminPinHash`) daaliye.
 3. Confirm box me "OK" — bas.
 
 Isse Firebase (`wms_data`) ke andar ka **sab kuch** permanently delete ho jata hai:
@@ -20,10 +20,11 @@ Isse Firebase (`wms_data`) ke andar ka **sab kuch** permanently delete ho jata h
 | ODA register | `oda_records` |
 | Email queue + history + config | `dispatch_email_queue`, `dispatch_email_history`, `email_config` |
 | Running sessions | `active_inbound_session`, `active_outbound_session` |
-| Speaker events | `speak_event` |
-| Baaki devices ki approval | `devices` (sirf aapka device approved rehta hai) |
+| Speaker events + live alerts | `speak_event`, `live_alerts` |
+| Saare saved devices | `devices` |
+| Optional action PIN hashes | `security_config` (login password phir bhi kaam karta hai) |
 
-**Note:** aapka apna device approved rehta hai, warna reset ke baad access lock ho jata. Baaki devices ko dobara approve karna hoga (Device Approvals).
+**Note:** `wipeAllCloudData` poora `wms_data` node replace karke `{ reset_timestamp }` likhta hai, isliye `devices` bhi clear ho jaate hain. Reset ke baad user Firebase login se dobara sign in / access kar sakte hain.
 
 Purana code sirf 8 node delete karta tha — damage, ODA, email config, devices, speak events reh jaate the. Ab poora `wms_data` replace hota hai, isliye ek bhi purana item name ya serial number nahi bachta.
 
@@ -50,5 +51,5 @@ wahi upload kar dijiye, ya `git revert 9fdabd5` chala dijiye.
 
 ## 5. Cache
 
-Browser purani file na dikhaye, isliye versions bump hain: `style.css?v=2026-12-09a`,
-`app.js?v=2026-12-09a`. Aage koi change karne par ye `?v=` badal dijiye.
+Browser purani file na dikhaye, isliye versions bump hain: `style.css?v=2026-12-31a`,
+`app.js?v=2026-12-31a`. Aage koi change karne par ye `?v=` badal dijiye.

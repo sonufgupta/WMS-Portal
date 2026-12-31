@@ -21,15 +21,14 @@ document.addEventListener('DOMContentLoaded', () => {
             Object.keys(_cloudMemoryStore).forEach(k => delete _cloudMemoryStore[k]);
         }
     };
-    // Cache upgrade check for mock data
-    const existingHist = localStorage.getItem('wms_inbound_history');
-    if (existingHist && !existingHist.includes("inbound_mock_1")) {
-        localStorage.removeItem('wms_inbound_history');
-    }
-
     function escapeHtmlAttr(str) {
-        if (!str) return '';
-        return str.replace(/"/g, '&quot;');
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 
     // --- Firebase Configuration & Realtime Sync Integration ---
@@ -383,6 +382,83 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Authenticated listener queue — DB listeners sirf login confirm hone ke baad attach hon
+    let wmsAuthConfirmed = false;
+    const wmsOnAuthCallbacks = [];
+    function onWmsAuthenticated(callback) {
+        if (typeof callback !== 'function') return;
+        if (wmsAuthConfirmed || (wmsAuth && wmsAuth.currentUser)) {
+            wmsAuthConfirmed = true;
+            callback();
+        } else {
+            wmsOnAuthCallbacks.push(callback);
+        }
+    }
+    function flushWmsAuthCallbacks() {
+        wmsAuthConfirmed = true;
+        while (wmsOnAuthCallbacks.length > 0) {
+            const cb = wmsOnAuthCallbacks.shift();
+            try { cb(); } catch (err) { console.error('Authenticated init callback failed:', err); }
+        }
+    }
+
+    // Action authorization helper — ZERO hardcoded passwords in source code.
+    // 1) Agar Firebase me wms_data/security_config/{adminPinHash|staffPinHash} set ho, to SHA-256 hash match hota hai.
+    // 2) Warna signed-in user ke Firebase Auth login password se re-authenticate karke verify hota hai.
+    let cachedSecurityConfig = null;
+    async function wmsSha256Hex(text) {
+        if (!window.crypto || !window.crypto.subtle || !window.TextEncoder) {
+            throw new Error('Secure crypto unavailable in this browser.');
+        }
+        const data = new TextEncoder().encode(String(text));
+        const digest = await window.crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(digest))
+            .map(b => b.toString(16).padStart(2, '0'))
+            .join('');
+    }
+    async function verifyWmsPasscode(role, message) {
+        const isAdmin = role === 'admin';
+        const suffix = isAdmin ? '\n(Enter Admin PIN or your login password)' : '\n(Enter Staff/Admin PIN or your login password)';
+        const input = prompt(String(message || 'Enter authorization password:') + suffix);
+        if (input === null) return 'cancelled';
+        const trimmed = String(input);
+        if (!trimmed) return false;
+
+        try {
+            let cfg = cachedSecurityConfig;
+            if (!cfg && isFirebaseConnected && db && wmsAuth && wmsAuth.currentUser) {
+                const snap = await db.ref('wms_data/security_config').once('value');
+                cfg = snap.val() || null;
+                cachedSecurityConfig = cfg;
+            }
+            const allowedHashes = [];
+            if (cfg && typeof cfg.adminPinHash === 'string' && cfg.adminPinHash.trim()) {
+                allowedHashes.push(cfg.adminPinHash.trim().toLowerCase());
+            }
+            if (!isAdmin && cfg && typeof cfg.staffPinHash === 'string' && cfg.staffPinHash.trim()) {
+                allowedHashes.push(cfg.staffPinHash.trim().toLowerCase());
+            }
+            if (allowedHashes.length > 0) {
+                const inputHash = (await wmsSha256Hex(trimmed)).toLowerCase();
+                if (allowedHashes.includes(inputHash)) return true;
+            }
+        } catch (cfgErr) {
+            console.warn('Security config lookup failed, falling back to Firebase Auth check:', cfgErr);
+        }
+
+        // Fallback: verify against the signed-in user's real Firebase Auth password
+        if (wmsAuth && wmsAuth.currentUser && wmsAuth.currentUser.email && window.firebase && firebase.auth && firebase.auth.EmailAuthProvider) {
+            try {
+                const cred = firebase.auth.EmailAuthProvider.credential(wmsAuth.currentUser.email, trimmed);
+                await wmsAuth.currentUser.reauthenticateWithCredential(cred);
+                return true;
+            } catch (reauthErr) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     // Auth state ka intezaar karein. Page reload ke baad Firebase apna saved
     // session ASYNC tarike se restore karta hai, isliye currentUser turant
     // khaali milta hai (yahi login loop ka karan tha).
@@ -394,6 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const overlay = document.getElementById('loginOverlay');
             if (isLoggedIn) {
                 if (overlay) overlay.style.display = 'none';
+                flushWmsAuthCallbacks();
             } else {
                 wmsWireLoginScreen();
             }
@@ -476,6 +553,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (isFirebaseConnected && db) {
+      onWmsAuthenticated(() => {
+        db.ref('wms_data/security_config').on('value', (snapshot) => {
+            cachedSecurityConfig = snapshot.val() || null;
+        });
         // 0. Sync Reset Timestamp - Safe Realtime in-memory check (no infinite reload)
         let lastKnownResetTime = null;
         db.ref('wms_data/reset_timestamp').on('value', (snapshot) => {
@@ -658,15 +739,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         });
-    }
 
-    // Archived (purana) data ka compact record — stock sahi rakhne ke liye
-    if (isFirebaseConnected && db) {
+        // Archived (purana) data ka compact record — stock sahi rakhne ke liye
         db.ref('wms_data/archive_index').on('value', (snapshot) => {
             cachedArchiveIndex = snapshot.val() || null;
             cachedProductStockMap = null;
             if (typeof renderInventoryPanel === 'function') renderInventoryPanel();
         });
+      });
     }
 
     // 1. Time Widget / Local Clock
@@ -691,14 +771,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const sections = document.querySelectorAll('.content-section');
 
     navLinks.forEach(link => {
-        link.addEventListener('click', (e) => {
+        link.addEventListener('click', async (e) => {
             e.preventDefault();
 
             if (link.id === 'navMisReport') {
-                const pwd = prompt("Enter password to access MIS Reports:");
-                if (pwd === '1998') {
+                const authResult = await verifyWmsPasscode('admin', 'Enter authorization to access MIS Reports:');
+                if (authResult === true) {
                     window.open('https://geonix-desk.vercel.app/', '_blank');
-                } else if (pwd !== null) {
+                } else if (authResult === false) {
                     alert("Incorrect password! Access denied.");
                 }
                 return;
@@ -707,11 +787,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (targetSectionId === 'sectionInventory') {
                 const isUnlocked = localStorage.getItem('wms_inventory_unlocked') === 'true';
                 if (!isUnlocked) {
-                    const pwd = prompt("Enter passcode to access Inventory:");
-                    if (pwd === '2026' || pwd === '1998') {
+                    const authResult = await verifyWmsPasscode('staff', 'Enter passcode to access Inventory:');
+                    if (authResult === true) {
                         localStorage.setItem('wms_inventory_unlocked', 'true');
                     } else {
-                        if (pwd !== null) alert("Incorrect passcode! Access denied.");
+                        if (authResult === false) alert("Incorrect passcode! Access denied.");
                         return;
                     }
                 }
@@ -719,11 +799,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (targetSectionId === 'sectionDamage') {
                 const isUnlocked = localStorage.getItem('wms_damage_unlocked') === 'true';
                 if (!isUnlocked) {
-                    const pwd = prompt("Enter passcode to access Damage Register:");
-                    if (pwd === '2026' || pwd === '1998') {
+                    const authResult = await verifyWmsPasscode('staff', 'Enter passcode to access Damage Register:');
+                    if (authResult === true) {
                         localStorage.setItem('wms_damage_unlocked', 'true');
                     } else {
-                        if (pwd !== null) alert("Incorrect passcode! Access denied.");
+                        if (authResult === false) alert("Incorrect passcode! Access denied.");
                         return;
                     }
                 }
@@ -731,11 +811,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (targetSectionId === 'sectionOda') {
                 const isUnlocked = localStorage.getItem('wms_oda_unlocked') === 'true';
                 if (!isUnlocked) {
-                    const pwd = prompt("Enter passcode to access ODA Register:");
-                    if (pwd === '2026' || pwd === '1998') {
+                    const authResult = await verifyWmsPasscode('staff', 'Enter passcode to access ODA Register:');
+                    if (authResult === true) {
                         localStorage.setItem('wms_oda_unlocked', 'true');
                     } else {
-                        if (pwd !== null) alert("Incorrect passcode! Access denied.");
+                        if (authResult === false) alert("Incorrect passcode! Access denied.");
                         return;
                     }
                 }
@@ -1236,10 +1316,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnAdminResetPortal = document.getElementById('btnAdminResetPortal');
     if (btnAdminResetPortal) {
-        btnAdminResetPortal.addEventListener('click', () => {
-            const pwd = prompt("Factory Reset - enter administrator password:");
-            if (pwd === null) return;
-            if (pwd !== '1998') { alert("Incorrect password! Reset authorization denied."); return; }
+        btnAdminResetPortal.addEventListener('click', async () => {
+            const authResult = await verifyWmsPasscode('admin', 'Factory Reset - enter administrator password:');
+            if (authResult === 'cancelled') return;
+            if (authResult !== true) { alert("Incorrect password! Reset authorization denied."); return; }
 
             const ok = confirm(
                 "COMPLETE CLEAN SLATE - this deletes permanently:\n\n" +
@@ -1284,7 +1364,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const appContainer = document.querySelector('.app-container');
             if (appContainer && appContainer.classList.contains('sidebar-collapsed')) {
                 appContainer.classList.remove('sidebar-collapsed');
-                localStorage.setItem('wms_sidebar_collapsed', 'false');
+                setPersistentSetting('wms_sidebar_collapsed', 'false');
             } else {
                 appSidebar.classList.toggle('active');
             }
@@ -1307,7 +1387,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const appContainer = document.querySelector('.app-container');
             if (appContainer) {
                 const collapsed = appContainer.classList.toggle('sidebar-collapsed');
-                localStorage.setItem('wms_sidebar_collapsed', collapsed ? 'true' : 'false');
+                setPersistentSetting('wms_sidebar_collapsed', collapsed ? 'true' : 'false');
             }
             if (window.innerWidth <= 768) {
                 appSidebar.classList.remove('active');
@@ -1319,12 +1399,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const themeTogglerButton = document.getElementById('themeTogglerButton');
     const htmlElement = document.documentElement;
 
+    const savedTheme = getPersistentSetting('wms_theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+        htmlElement.setAttribute('data-theme', savedTheme);
+    }
     if (themeTogglerButton) {
         themeTogglerButton.addEventListener('click', () => {
             const currentTheme = htmlElement.getAttribute('data-theme');
             const newTheme = currentTheme === 'light' ? 'dark' : 'light';
 
             htmlElement.setAttribute('data-theme', newTheme);
+            setPersistentSetting('wms_theme', newTheme);
             console.log(`Theme toggled to: ${newTheme}`);
         });
     }
@@ -2136,10 +2221,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const guidanceLabel = document.querySelector('label[for="warningModalConfirmInput"]');
                 if (guidanceLabel) {
                     if (lastSessionSerial) {
-                        guidanceLabel.innerHTML = `To confirm add, scan <strong>Last Session Serial (${lastSessionSerial})</strong> first:`;
+                        guidanceLabel.innerHTML = `To confirm add, scan <strong>Last Session Serial (${escapeHtml(lastSessionSerial)})</strong> first:`;
                         sequenceStep = 1;
                     } else {
-                        guidanceLabel.innerHTML = `To confirm add, scan <strong>Detected Serial (${detectedSerial})</strong> to complete:`;
+                        guidanceLabel.innerHTML = `To confirm add, scan <strong>Detected Serial (${escapeHtml(detectedSerial)})</strong> to complete:`;
                         sequenceStep = 2; // skip to step 2 if no last scanned item exists
                     }
                 }
@@ -2168,7 +2253,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 sequenceStep = 2;
                                 warningModalConfirmInput.value = '';
                                 if (guidanceLabel) {
-                                    guidanceLabel.innerHTML = `<span style="color: var(--accent-emerald); font-weight: 700;">Step 1 Confirmed!</span> Now scan <strong>Detected Serial (${detectedSerial})</strong> to complete:`;
+                                    guidanceLabel.innerHTML = `<span style="color: var(--accent-emerald); font-weight: 700;">Step 1 Confirmed!</span> Now scan <strong>Detected Serial (${escapeHtml(detectedSerial)})</strong> to complete:`;
                                 }
                                 if (warningDescText) {
                                     warningDescText.innerHTML += `<br><strong style="color: var(--accent-emerald); display: block; margin-top: 10px;">Step 1 Verified! Please scan detected serial next...</strong>`;
@@ -2187,12 +2272,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (sequenceStep === 1) {
                             warningModalConfirmInput.value = '';
                             if (guidanceLabel) {
-                                guidanceLabel.innerHTML = `To confirm add, scan <strong>Last Session Serial (${lastSessionSerial})</strong> first:<br><span style="color: var(--accent-rose); font-size: 0.8rem; font-weight: 700; display: block; margin-top: 4px;">Incorrect scan! Please scan Last Session Serial or same Detected Serial to Reject.</span>`;
+                                guidanceLabel.innerHTML = `To confirm add, scan <strong>Last Session Serial (${escapeHtml(lastSessionSerial)})</strong> first:<br><span style="color: var(--accent-rose); font-size: 0.8rem; font-weight: 700; display: block; margin-top: 4px;">Incorrect scan! Please scan Last Session Serial or same Detected Serial to Reject.</span>`;
                             }
                         } else if (sequenceStep === 2) {
                             warningModalConfirmInput.value = '';
                             if (guidanceLabel) {
-                                guidanceLabel.innerHTML = `<span style="color: var(--accent-emerald); font-weight: 700;">Step 1 Confirmed!</span> Now scan <strong>Detected Serial (${detectedSerial})</strong> to complete:<br><span style="color: var(--accent-rose); font-size: 0.8rem; font-weight: 700; display: block; margin-top: 4px;">Incorrect scan! Please scan Detected Serial.</span>`;
+                                guidanceLabel.innerHTML = `<span style="color: var(--accent-emerald); font-weight: 700;">Step 1 Confirmed!</span> Now scan <strong>Detected Serial (${escapeHtml(detectedSerial)})</strong> to complete:<br><span style="color: var(--accent-rose); font-size: 0.8rem; font-weight: 700; display: block; margin-top: 4px;">Incorrect scan! Please scan Detected Serial.</span>`;
                             }
                         }                    }
                 };
@@ -2678,10 +2763,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Restore a saved Inbound session back to the workstation (Outbound jaisa)
-    function restoreInboundSession(logId) {
-        const pass = prompt("Enter Admin Password to restore this Inbound Session:");
-        if (pass === null) return;
-        if (pass !== '1998') {
+    async function restoreInboundSession(logId) {
+        const authResult = await verifyWmsPasscode('admin', 'Enter Admin Password to restore this Inbound Session:');
+        if (authResult === 'cancelled') return;
+        if (authResult !== true) {
             alert("Incorrect password!");
             return;
         }
@@ -3048,14 +3133,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Modal Configuration Handlers ---
     // Open Inbound Configuration Modal or block if active session exists on another device
     if (startInboundSessionBtn && inboundConfigModal) {
-        startInboundSessionBtn.addEventListener('click', () => {
+        startInboundSessionBtn.addEventListener('click', async () => {
             if (activeSession) {
                 // If there's an active session on another device, click acts as Join Session prompt
-                const pwd = prompt('Enter passcode (2026) to join the active Inbound session:');
-                if (pwd === '2026' || pwd === '1998') {
+                const authResult = await verifyWmsPasscode('staff', 'Enter passcode to join the active Inbound session:');
+                if (authResult === true) {
                     localStorage.setItem('wms_inbound_joined', 'true');
                     restoreSessionState();
-                } else {
+                } else if (authResult === false) {
                     alert('Incorrect passcode.');
                 }
             } else {
@@ -3067,12 +3152,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Join Inbound Session Event Listener
     const btnJoinInboundSession = document.getElementById('btnJoinInboundSession');
     if (btnJoinInboundSession) {
-        btnJoinInboundSession.addEventListener('click', () => {
-            const pwd = prompt('Enter passcode (2026) to join the active Inbound session:');
-            if (pwd === '2026' || pwd === '1998') {
+        btnJoinInboundSession.addEventListener('click', async () => {
+            const authResult = await verifyWmsPasscode('staff', 'Enter passcode to join the active Inbound session:');
+            if (authResult === true) {
                 localStorage.setItem('wms_inbound_joined', 'true');
                 restoreSessionState();
-            } else {
+            } else if (authResult === false) {
                 alert('Incorrect passcode.');
             }
         });
@@ -3163,11 +3248,11 @@ document.addEventListener('DOMContentLoaded', () => {
             // Secure deletion trigger on delete button click
             const deleteBtn = li.querySelector('.btn-delete-dropdown-item');
             if (deleteBtn) {
-                deleteBtn.addEventListener('click', (e) => {
+                deleteBtn.addEventListener('click', async (e) => {
                     e.stopPropagation(); // Avoid triggering trigger toggle or selection click
 
-                    const pwd = prompt(`Item "${item}" delete karne ke liye password (1998 ya 2026):`);
-                    if (pwd === '2026' || pwd === '1998') {
+                    const pwd = await verifyWmsPasscode('staff', `Item "${item}" delete karne ke liye authorization password daaliye:`);
+                    if (pwd === true) {
                         inboundItems = inboundItems.filter(i => i !== item);
                         saveInboundItems();
                         renderDropdownItems();
@@ -3177,7 +3262,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             configItemSelect.value = '';
                             if (configItemDropdownSelectedText) configItemDropdownSelectedText.textContent = 'Choose an item...';
                         }
-                    } else if (pwd !== null) {
+                    } else if (pwd === false) {
                         alert('Incorrect password! Item was not deleted.');
                     }
                 });
@@ -3482,11 +3567,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Bind add alternative SKU pattern button click
                 const addSkuBtn = tr.querySelector('.btn-add-alternative-sku');
                 if (addSkuBtn) {
-                    addSkuBtn.addEventListener('click', (e) => {
+                    addSkuBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
 
-                        const pwd = prompt(`Naya SKU pattern add karne ke liye password daaliye (1998 ya 2026):`);
-                        if (pwd === '2026' || pwd === '1998') {
+                        const pwd = await verifyWmsPasscode('staff', `Naya SKU pattern add karne ke liye authorization password daaliye:`);
+                        if (pwd === true) {
                             const refSerial = prompt(`Scan or enter a reference serial number representing the new SKU format for "${item.name}":`);
                             if (refSerial) {
                                 const cleanRef = refSerial.trim();
@@ -3527,7 +3612,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     }
                                 }
                             }
-                        } else if (pwd !== null) {
+                        } else if (pwd === false) {
                             alert('Incorrect password! Access denied.');
                         }
                     });
@@ -3536,7 +3621,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Bind active item deletion click listener
                 const deleteBtn = tr.querySelector('.btn-delete-active-item');
                 if (deleteBtn) {
-                    deleteBtn.addEventListener('click', (e) => {
+                    deleteBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
 
                         if (activeSession.items.length <= 1) {
@@ -3544,8 +3629,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             return;
                         }
 
-                        const pwd = prompt(`Enter password to delete "${item.name}" from active session:`);
-                        if (pwd === '2026' || pwd === '1998') {
+                        const pwd = await verifyWmsPasscode('staff', `Enter password to delete "${item.name}" from active session:`);
+                        if (pwd === true) {
                             // 1. Remove product item
                             activeSession.items = activeSession.items.filter(i => i.name !== item.name);
 
@@ -3560,7 +3645,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             updateWorkstationProductSelector();
                             renderBoxCards();
                             saveActiveSession();
-                        } else if (pwd !== null) {
+                        } else if (pwd === false) {
                             alert('Incorrect password! Product was not deleted.');
                         }
                     });
@@ -4336,10 +4421,10 @@ document.addEventListener('DOMContentLoaded', () => {
             // Secure deletion trigger
             const deleteBtn = li.querySelector('.btn-delete-dropdown-item');
             if (deleteBtn) {
-                deleteBtn.addEventListener('click', (e) => {
+                deleteBtn.addEventListener('click', async (e) => {
                     e.stopPropagation();
-                    const pwd = prompt(`Item "${item}" delete karne ke liye password (1998 ya 2026):`);
-                    if (pwd === '2026' || pwd === '1998') {
+                    const pwd = await verifyWmsPasscode('staff', `Item "${item}" delete karne ke liye authorization password daaliye:`);
+                    if (pwd === true) {
                         inboundItems = inboundItems.filter(i => i !== item);
                         saveInboundItems();
                         renderDropdownItems();
@@ -4349,7 +4434,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             activeConfigItemSelect.value = '';
                             if (activeConfigItemDropdownSelectedText) activeConfigItemDropdownSelectedText.textContent = 'Choose an item...';
                         }
-                    } else if (pwd !== null) {
+                    } else if (pwd === false) {
                         alert('Incorrect password! Item was not deleted.');
                     }
                 });
@@ -4463,9 +4548,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });    }
 
     if (allowLengthBtn && skuWarningModal) {
-        allowLengthBtn.addEventListener('click', () => {
-            const pwd = prompt("SKU pattern save karne ke liye password daaliye (1998 ya 2026):");
-            if (pwd === '2026' || pwd === '1998') {
+        allowLengthBtn.addEventListener('click', async () => {
+            const pwd = await verifyWmsPasscode('staff', 'SKU pattern save karne ke liye authorization password daaliye:');
+            if (pwd === true) {
                 resolveActiveLiveAlert('accepted');
                 skuWarningModal.classList.remove('active');
 
@@ -4540,7 +4625,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                     }
                 }
-            } else if (pwd !== null) {
+            } else if (pwd === false) {
                 alert('Incorrect password! SKU pattern registration denied.');
             }
 
@@ -4941,14 +5026,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Modal Control triggers or block if active session exists on another device
     if (startOutboundSessionBtn && outboundConfigModal) {
-        startOutboundSessionBtn.addEventListener('click', () => {
+        startOutboundSessionBtn.addEventListener('click', async () => {
             if (activeOutboundSession) {
                 // Click acts as Join Session prompt
-                const pwd = prompt('Enter passcode (2026) to join the active Outbound session:');
-                if (pwd === '2026' || pwd === '1998') {
+                const authResult = await verifyWmsPasscode('staff', 'Enter passcode to join the active Outbound session:');
+                if (authResult === true) {
                     localStorage.setItem('wms_outbound_joined', 'true');
                     restoreOutboundSessionState();
-                } else {
+                } else if (authResult === false) {
                     alert('Incorrect passcode.');
                 }
             } else {
@@ -4996,12 +5081,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Join Outbound Session Event Listener
     const btnJoinOutboundSession = document.getElementById('btnJoinOutboundSession');
     if (btnJoinOutboundSession) {
-        btnJoinOutboundSession.addEventListener('click', () => {
-            const pwd = prompt('Enter passcode (2026) to join the active Outbound session:');
-            if (pwd === '2026' || pwd === '1998') {
+        btnJoinOutboundSession.addEventListener('click', async () => {
+            const authResult = await verifyWmsPasscode('staff', 'Enter passcode to join the active Outbound session:');
+            if (authResult === true) {
                 localStorage.setItem('wms_outbound_joined', 'true');
                 restoreOutboundSessionState();
-            } else {
+            } else if (authResult === false) {
                 alert('Incorrect passcode.');
             }
         });
@@ -6483,11 +6568,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Bind add alternative SKU pattern button click
                 const addSkuBtn = tr.querySelector('.btn-outbound-add-alternative-sku');
                 if (addSkuBtn) {
-                    addSkuBtn.addEventListener('click', (e) => {
+                    addSkuBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
 
-                        const pwd = prompt(`Enter password to authorize adding a new SKU pattern structure (e.g. 2026):`);
-                        if (pwd === '2026' || pwd === '1998') {
+                        const pwd = await verifyWmsPasscode('staff', `Enter password to authorize adding a new SKU pattern structure:`);
+                        if (pwd === true) {
                             const refSerial = prompt(`Scan or enter a reference serial number representing the new SKU format for "${item.name}":`);
                             if (refSerial) {
                                 const cleanRef = refSerial.trim();
@@ -6521,7 +6606,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     }
                                 }
                             }
-                        } else if (pwd !== null) {
+                        } else if (pwd === false) {
                             alert('Incorrect password! Access denied.');
                         }
                     });
@@ -7092,10 +7177,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (restoreBtn) {
                 e.stopPropagation();
                 const logId = restoreBtn.getAttribute('data-id');
-
-                const pass = prompt("Enter Admin Password to restore this Outbound Session:");
-                if (pass === null) return;
-                if (pass !== '1998') {
+                (async () => {
+                const authResult = await verifyWmsPasscode('admin', 'Enter Admin Password to restore this Outbound Session:');
+                if (authResult === 'cancelled') return;
+                if (authResult !== true) {
                     alert("Incorrect password!");
                     return;
                 }
@@ -7132,6 +7217,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     alert('Log record not found.');
                 }
+                })();
             }
         });
         }
@@ -9224,7 +9310,7 @@ document.addEventListener('DOMContentLoaded', () => {
         deviceId = 'DEV-' + Math.floor(1000 + Math.random() * 9000);
         setPersistentSetting('wms_device_id', deviceId);
     }
-    bindLiveAlertListener();
+    onWmsAuthenticated(() => bindLiveAlertListener());
 
     // --- Real-time speech synthesis notification helpers ---
     // Speaker defaults ON for each active WMS device unless the user explicitly mutes it.
@@ -9484,13 +9570,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Bind real-time listener for speak events across all authorized speaker devices
     if (isFirebaseConnected && db) {
-        db.ref('wms_data/speak_event').on('value', (snapshot) => {
-            const val = snapshot.val();
-            if (val && val.text && val.timestamp) {
-                if (Date.now() - val.timestamp < 5000) {
-                    playLocalSpeak(val.text);
+        onWmsAuthenticated(() => {
+            db.ref('wms_data/speak_event').on('value', (snapshot) => {
+                const val = snapshot.val();
+                if (val && val.text && val.timestamp) {
+                    if (Date.now() - val.timestamp < 5000) {
+                        playLocalSpeak(val.text);
+                    }
                 }
-            }
+            });
         });
     }
 
@@ -10299,7 +10387,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function restoreSidebarCollapsedState() {
-        const isCollapsed = localStorage.getItem('wms_sidebar_collapsed') === 'true';
+        const isCollapsed = getPersistentSetting('wms_sidebar_collapsed') === 'true';
         const appContainer = document.querySelector('.app-container');
         if (isCollapsed && appContainer) {
             appContainer.classList.add('sidebar-collapsed');
@@ -11487,14 +11575,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (btnClearOdaDatabase) {
-        btnClearOdaDatabase.addEventListener('click', () => {
+        btnClearOdaDatabase.addEventListener('click', async () => {
             if (confirm("Are you sure you want to clear the entire ODA database and history? This will disable ODA warnings during dispatch.")) {
-                const pwd = prompt("Enter passcode to confirm clearing ODA database:");
-                if (pwd === '2026' || pwd === '1998') {
+                const authResult = await verifyWmsPasscode('staff', 'Enter passcode to confirm clearing ODA database:');
+                if (authResult === true) {
                     saveOdaData([], []);
                     renderOdaUI();
                     alert("ODA database and file history cleared.");
-                } else if (pwd !== null) {
+                } else if (authResult === false) {
                     alert("Incorrect passcode! Action denied.");
                 }
             }
