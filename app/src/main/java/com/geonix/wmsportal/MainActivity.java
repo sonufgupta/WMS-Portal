@@ -1,9 +1,11 @@
 
 package com.geonix.wmsportal;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
@@ -13,6 +15,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JsPromptResult;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -28,6 +31,9 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private ProgressBar progressBar;
+    private PermissionRequest pendingCameraRequest;
+
+    private static final int CAMERA_PERMISSION_REQUEST_CODE = 1001;
 
     private static final String HOME_URL =
             "https://wms-portal-olive.vercel.app/";
@@ -170,6 +176,43 @@ public class MainActivity extends Activity {
                 dialog.show();
 
                 return true;
+            }
+
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    Uri origin = request.getOrigin();
+                    if (origin == null || !isAllowedWebUrl(origin.toString())) {
+                        request.deny();
+                        return;
+                    }
+                    boolean wantsVideo = false;
+                    for (String res : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                            wantsVideo = true;
+                            break;
+                        }
+                    }
+                    if (!wantsVideo) {
+                        request.deny();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.CAMERA)
+                            == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{
+                                PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                        });
+                    } else {
+                        if (pendingCameraRequest != null) {
+                            pendingCameraRequest.deny();
+                        }
+                        pendingCameraRequest = request;
+                        requestPermissions(
+                                new String[]{Manifest.permission.CAMERA},
+                                CAMERA_PERMISSION_REQUEST_CODE
+                        );
+                    }
+                });
             }
         });
 
@@ -316,6 +359,33 @@ public class MainActivity extends Activity {
             webView.goBack();
         } else {
             super.onBackPressed();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            String[] permissions,
+            int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_PERMISSION_REQUEST_CODE
+                && pendingCameraRequest != null) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                pendingCameraRequest.grant(new String[]{
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                });
+            } else {
+                pendingCameraRequest.deny();
+                Toast.makeText(
+                        this,
+                        "Camera permission denied. Barcode scan ke liye camera allow karein.",
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+            pendingCameraRequest = null;
         }
     }
 
