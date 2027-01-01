@@ -3,6 +3,7 @@ const admin = require("firebase-admin");
 const ExcelJS = require("exceljs");
 const nodemailer = require("nodemailer");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 
@@ -10,6 +11,7 @@ admin.initializeApp();
 
 const GMAIL_USER = defineSecret("GMAIL_USER");
 const GMAIL_APP_PASSWORD = defineSecret("GMAIL_APP_PASSWORD");
+const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
 const db = admin.database();
 const ROOT = "wms_data";
@@ -340,4 +342,129 @@ exports.sendDueDispatchEmails = onSchedule(
     }
   }
 );
-    
+
+const DOCKET_ALLOWED_ORIGINS = [
+  "https://wms-portal-olive.vercel.app",
+  "http://localhost:3000",
+  "http://localhost:5000",
+  "http://127.0.0.1:8080"
+];
+
+exports.extractCourierDocket = onRequest(
+  {
+    region: "asia-south1",
+    timeoutSeconds: 45,
+    memory: "512MiB",
+    cors: DOCKET_ALLOWED_ORIGINS,
+    secrets: [GEMINI_API_KEY]
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "Method not allowed. Use POST." });
+      return;
+    }
+
+    // Require a valid Firebase Auth ID token from an authenticated WMS user
+    const authHeader = String(req.headers.authorization || "");
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+      res.status(401).json({ error: "Missing Firebase Auth Bearer token." });
+      return;
+    }
+    try {
+      await admin.auth().verifyIdToken(match[1]);
+    } catch (err) {
+      res.status(401).json({ error: "Invalid or expired Firebase Auth token." });
+      return;
+    }
+
+    const { imageBase64, mimeType } = req.body || {};
+    const cleanB64 = String(imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+    const safeMime = ["image/jpeg", "image/png", "image/webp", "image/heic"].includes(mimeType)
+      ? mimeType
+      : "image/jpeg";
+
+    if (!cleanB64 || cleanB64.length < 100) {
+      res.status(400).json({ error: "Valid imageBase64 payload is required." });
+      return;
+    }
+    if (cleanB64.length > 8 * 1024 * 1024) {
+      res.status(413).json({ error: "Image payload too large (max ~6 MB)." });
+      return;
+    }
+
+    const apiKey = GEMINI_API_KEY.value();
+    if (!apiKey) {
+      res.status(500).json({ error: "GEMINI_API_KEY secret is not configured." });
+      return;
+    }
+
+    const prompt = [
+      "You are reading a photo of an Indian courier shipping docket / POD copy / thermal B2B label.",
+      "The photo may be rotated 90 or 180 degrees and may contain handwritten cursive or printed text.",
+      "Carefully read the label and extract ONLY these fields as strict JSON:",
+      "- courierName: courier company name (e.g. XPRESSBEES, DELHIVERY SPOTON, BLUEDART, DTDC, SAFEXPRESS). Empty string if unreadable.",
+      "- docketNo: tracking / AWB / docket number (often printed directly under the barcode). Digits/letters only, no spaces.",
+      "- partyName: receiver / consignee / TO company or shop name (NOT sender/GEONIX).",
+      "- pincode: receiver 6-digit Indian pincode (digits only).",
+      "- boxCount: integer number of boxes / packages (No. of Pkgs / Total Pkgs / BOX / COUNT). null if unreadable.",
+      "- weightKg: numeric actual weight in kg (Actual weight / WT). null if unreadable.",
+      "- invoiceNo: tax invoice / OID number if visible, else empty string.",
+      "- date: booking/dispatch date if visible (DD/MM/YYYY), else empty string.",
+      "Never guess GEONIX as the receiver partyName. Return valid JSON only."
+    ].join("\n");
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const apiRes = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: safeMime, data: cleanB64 } }
+              ]
+            }
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      if (!apiRes.ok) {
+        const errText = await apiRes.text().catch(() => "");
+        logger.error("Gemini API failed", { status: apiRes.status, errText: errText.slice(0, 300) });
+        res.status(502).json({ error: `Gemini API error (${apiRes.status})` });
+        return;
+      }
+
+      const data = await apiRes.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      const parsed = JSON.parse(rawText);
+
+      const normalized = {
+        courierName: String(parsed.courierName || "").trim(),
+        docketNo: String(parsed.docketNo || "").replace(/\s+/g, "").trim(),
+        partyName: String(parsed.partyName || "").trim(),
+        pincode: String(parsed.pincode || "").replace(/\D/g, "").slice(0, 6),
+        boxCount: parsed.boxCount !== null && parsed.boxCount !== undefined && parsed.boxCount !== ""
+          ? parseInt(String(parsed.boxCount).replace(/[^\d]/g, ""), 10) || null
+          : null,
+        weightKg: parsed.weightKg !== null && parsed.weightKg !== undefined && parsed.weightKg !== ""
+          ? parseFloat(String(parsed.weightKg).replace(/[^\d.]/g, "")) || null
+          : null,
+        invoiceNo: String(parsed.invoiceNo || "").trim(),
+        date: String(parsed.date || "").trim()
+      };
+
+      res.status(200).json({ ok: true, data: normalized });
+    } catch (err) {
+      logger.error("extractCourierDocket error", { message: String(err?.message || err) });
+      res.status(500).json({ error: "Failed to extract docket details from image." });
+    }
+  }
+);

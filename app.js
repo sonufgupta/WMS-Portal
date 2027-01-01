@@ -1287,7 +1287,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'product_weights', 'deleted_serials', 'damage_records', 'oda_records',
         'active_inbound_session', 'active_outbound_session',
         'dispatch_email_queue', 'dispatch_email_history', 'email_config',
-        'devices', 'speak_event', 'live_alerts'
+        'devices', 'speak_event', 'live_alerts', 'unmatched_dockets'
     ];
 
     function clearAllLocalWmsData() {
@@ -1297,7 +1297,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 'wms_inbound_items', 'wms_wos_items', 'wms_active_inbound_session',
                 'wms_active_outbound_session', 'wms_deleted_serials', 'wms_damage_records',
                 'wms_oda_records', 'wms_email_config', 'wms_dispatch_email_queue',
-                'wms_dispatch_email_history', 'wms_reset_timestamp'
+                'wms_dispatch_email_history', 'wms_reset_timestamp', 'wms_unmatched_dockets_cache'
             ].forEach(k => localStorage.removeItem(k));
             localStorage.clear();
         } catch (e) { console.warn('Local clean failed:', e); }
@@ -6219,8 +6219,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 </td>
                 <td>
                     ${row.courierRecommendation
-                        ? `<span style="display:inline-flex; align-items:center; gap:5px; background:#1d4ed8; color:#fff; padding:3px 10px; border-radius:6px; font-size:0.75rem; font-weight:800; white-space:nowrap;">🚚 ${row.courierRecommendation}</span>`
-                        : `<span style="color:var(--text-muted); font-size:0.8rem;">—</span>`}
+                        ? `<span style="display:inline-flex; align-items:center; gap:5px; background:#1d4ed8; color:#fff; padding:3px 10px; border-radius:6px; font-size:0.75rem; font-weight:800; white-space:nowrap;">🚚 ${escapeHtml(row.courierRecommendation)}</span>`
+                        : (!row.docketNo ? `<span style="color:var(--text-muted); font-size:0.8rem;">—</span>` : '')}
+                    ${row.docketNo ? `<div class="docket-tracking-row" style="margin-top:4px;"><span class="docket-courier-pill">${escapeHtml(row.docketCourier || row.courierName || 'COURIER')}</span><span class="font-mono docket-no-pill">${escapeHtml(row.docketNo)}</span><button type="button" class="btn-copy-docket" data-docket="${escapeHtmlAttr(row.docketNo)}" title="Copy Tracking ID">Copy</button><button type="button" class="btn-unlink-docket" data-id="${escapeHtmlAttr(row.id)}" title="Unlink tracking">×</button></div>` : ''}
                 </td>
                 <td style="padding: 10px 16px;">${itemNamesHtml}</td>
                 <td class="font-mono" style="font-size:1.15rem; font-weight:900; color:#fff;">${totalWeight.toFixed(3)} kg</td>
@@ -6353,9 +6354,25 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
 
                         ${row.courierRecommendation
-                            ? `<div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; border-top: 1px dashed var(--border-color); padding-top: 6px;">
-                                <span style="color: var(--text-muted); font-weight: 500;">Courier:</span>
-                                <span style="background: #1d4ed8; color: #ffffff; padding: 3px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;">🚚 ${row.courierRecommendation}</span>
+                            ? `<div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; border-top: 1px dashed var(--border-color); padding-top: 6px; gap: 6px; flex-wrap: wrap;">
+                                <span style="color: var(--text-muted); font-weight: 500;">Suggested:</span>
+                                <span style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); padding: 2px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">🚚 ${escapeHtml(row.courierRecommendation)}</span>
+                               </div>`
+                            : ''}
+
+                        ${row.docketNo
+                            ? `<div class="docket-card-tracking">
+                                <div class="docket-card-tracking-top">
+                                    <span class="docket-courier-pill">${escapeHtml(row.docketCourier || row.courierName || 'COURIER')}</span>
+                                    <span class="docket-match-tag">${row.docketMatchMode === 'auto' ? 'Auto 4/4' : 'Matched'}</span>
+                                </div>
+                                <div class="docket-card-tracking-bottom">
+                                    <span class="font-mono docket-no-pill">${escapeHtml(row.docketNo)}</span>
+                                    <div style="display:flex;gap:5px;align-items:center;">
+                                        <button type="button" class="btn-copy-docket" data-docket="${escapeHtmlAttr(row.docketNo)}" title="Copy Tracking ID">Copy</button>
+                                        <button type="button" class="btn-unlink-docket" data-id="${escapeHtmlAttr(row.id)}" title="Unlink tracking">×</button>
+                                    </div>
+                                </div>
                                </div>`
                             : ''}
                     </div>
@@ -7069,6 +7086,46 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('click', (e) => {
+            const copyDocketBtn = e.target.closest('.btn-copy-docket');
+            if (copyDocketBtn) {
+                e.stopPropagation();
+                const dkt = copyDocketBtn.getAttribute('data-docket') || '';
+                if (dkt && navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(dkt).then(() => {
+                        const orig = copyDocketBtn.textContent;
+                        copyDocketBtn.textContent = 'Copied!';
+                        setTimeout(() => { copyDocketBtn.textContent = orig; }, 1400);
+                    }).catch(() => {
+                        window.prompt('Copy Tracking ID:', dkt);
+                    });
+                } else if (dkt) {
+                    window.prompt('Copy Tracking ID:', dkt);
+                }
+                return;
+            }
+
+            const unlinkDocketBtn = e.target.closest('.btn-unlink-docket');
+            if (unlinkDocketBtn) {
+                e.stopPropagation();
+                const logId = unlinkDocketBtn.getAttribute('data-id');
+                if (!confirm('Remove courier tracking ID from this dispatch record?')) return;
+                const historyData = getOutboundHistory();
+                const logIndex = historyData.findIndex(item => item.id === logId);
+                if (logIndex !== -1) {
+                    delete historyData[logIndex].docketNo;
+                    delete historyData[logIndex].docketCourier;
+                    delete historyData[logIndex].courierName;
+                    delete historyData[logIndex].docketMatchedAt;
+                    delete historyData[logIndex].docketMatchMode;
+                    delete historyData[logIndex].docketWeightKg;
+                    delete historyData[logIndex].docketBoxes;
+                    delete historyData[logIndex].docketInvoiceNo;
+                    saveOutboundHistory(historyData);
+                    renderOutboundHistoryTable();
+                }
+                return;
+            }
+
             const toggleMarkBtn = e.target.closest('.btn-toggle-outbound-mark');
             if (toggleMarkBtn) {
                 e.stopPropagation();
@@ -12201,4 +12258,72 @@ document.addEventListener('DOMContentLoaded', () => {
     renderDeletedSerialsPanel();
     populateMisProductsDropdown();
     renderOrderQueueUI();
+
+    // Minimal bridge for standalone courier docket AI scanner (docket-scanner.js)
+    window.__wmsDocketBridge = {
+        getOutboundSummaries() {
+            const list = getOutboundHistory();
+            return list.map(row => {
+                let totalWeight = 0;
+                const serialsByItemMap = new Map();
+                (row.serials || []).forEach(s => {
+                    totalWeight += s.resolvedWeight !== undefined ? s.resolvedWeight : resolveItemWeight(s.serial, s.itemName);
+                    if (s && s.itemName) {
+                        let arr = serialsByItemMap.get(s.itemName);
+                        if (!arr) { arr = []; serialsByItemMap.set(s.itemName, arr); }
+                        arr.push(s);
+                    }
+                });
+                let totalBoxes = 0;
+                const rowItems = row.items || [];
+                rowItems.forEach(i => {
+                    const itemSerials = serialsByItemMap.get(i.name) || [];
+                    totalBoxes += new Set(itemSerials.map(s => s.boxNo)).size;
+                });
+                if (rowItems.length === 0 && (row.serials || []).length > 0) {
+                    totalBoxes = new Set((row.serials || []).map(s => s.boxNo)).size;
+                }
+                return {
+                    id: String(row.id || ''),
+                    shopName: String(row.shopName || ''),
+                    invoiceNo: String(row.invoiceNo || ''),
+                    pincode: String(row.pincode || ''),
+                    totalBoxes,
+                    totalWeight,
+                    docketNo: String(row.docketNo || ''),
+                    docketCourier: String(row.docketCourier || row.courierName || '')
+                };
+            });
+        },
+        attachDocket(logId, info) {
+            const historyData = getOutboundHistory();
+            const idx = historyData.findIndex(item => String(item.id) === String(logId));
+            if (idx === -1) return false;
+            historyData[idx].docketCourier = String(info.courierName || 'Courier').trim();
+            historyData[idx].courierName = historyData[idx].docketCourier;
+            historyData[idx].docketNo = String(info.docketNo || '').trim();
+            historyData[idx].docketMatchedAt = info.docketMatchedAt || Date.now();
+            historyData[idx].docketMatchMode = info.docketMatchMode || 'manual';
+            if (info.docketWeightKg !== undefined && info.docketWeightKg !== null) historyData[idx].docketWeightKg = info.docketWeightKg;
+            if (info.docketBoxes !== undefined && info.docketBoxes !== null) historyData[idx].docketBoxes = info.docketBoxes;
+            if (info.docketInvoiceNo) historyData[idx].docketInvoiceNo = info.docketInvoiceNo;
+            saveOutboundHistory(historyData);
+            renderOutboundHistoryTable();
+            return true;
+        },
+        getDb: () => (typeof db !== 'undefined' ? db : null),
+        isFirebaseReady: () => Boolean(typeof isFirebaseConnected !== 'undefined' && isFirebaseConnected && typeof db !== 'undefined' && db),
+        getAuthToken: async () => {
+            try {
+                if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) {
+                    return await firebase.auth().currentUser.getIdToken();
+                }
+            } catch (e) { console.warn('Could not get auth token:', e); }
+            return '';
+        }
+    };
+
+    onWmsAuthenticated(() => {
+        if (window.__wmsDocketOnAuthReady) window.__wmsDocketOnAuthReady();
+    });
 });

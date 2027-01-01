@@ -1,0 +1,761 @@
+/**
+ * Geonix WMS — Courier Docket AI Camera Scanner & 4-Way Auto-Matcher
+ *
+ * Match rules (ALL 4 MUST MATCH to auto-attach tracking to a dispatch):
+ *   1. Party Name  (normalized exact / substring / token / Levenshtein similarity)
+ *   2. Box Count   (exact integer match, > 0)
+ *   3. Weight (kg) (within ±5% tolerance of dispatch computed weight)
+ *   4. Pincode     (exact 6-digit Indian pincode match)
+ *
+ * If ANY of the 4 fails, OR multiple dispatches match ambiguously, the docket
+ * goes into the synced `wms_data/unmatched_dockets` Pending Queue where staff
+ * can edit misread digits, inspect the 4-point checklist, and press Yes / No.
+ */
+(function () {
+    'use strict';
+
+    const DEFAULT_FN_URL = 'https://asia-south1-wms-portal-g.cloudfunctions.net/extractCourierDocket';
+    const LS_FN_URL = 'wms_docket_fn_url';
+    const LS_LOCAL_KEY = 'wms_docket_gemini_key';
+    const LS_PENDING_CACHE = 'wms_unmatched_dockets_cache';
+    const WEIGHT_TOLERANCE = 0.05; // Exact ±5% tolerance requested by user
+
+    let pendingList = [];
+    let firebaseListenerAttached = false;
+    let isBusy = false;
+
+    /* ---------------- Helpers ---------------- */
+    function bridge() {
+        return window.__wmsDocketBridge || null;
+    }
+
+    function esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function cleanPin(val) {
+        return String(val ?? '').replace(/\D/g, '').slice(0, 6);
+    }
+
+    function normName(val) {
+        return String(val ?? '')
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .replace(/\b(pvt|ltd|private|limited|llp|co|company|m\s*s|ms|shri|sri)\b/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function levenshtein(a, b) {
+        if (!a) return b.length;
+        if (!b) return a.length;
+        const m = a.length;
+        const n = b.length;
+        const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+        for (let i = 0; i <= m; i++) dp[i][0] = i;
+        for (let j = 0; j <= n; j++) dp[0][j] = j;
+        for (let i = 1; i <= m; i++) {
+            for (let j = 1; j <= n; j++) {
+                const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+                dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+            }
+        }
+        return dp[m][n];
+    }
+
+    function nameSimilarity(aRaw, bRaw) {
+        const a = normName(aRaw);
+        const b = normName(bRaw);
+        if (!a || !b) return 0;
+        if (a === b) return 1;
+        const aCompact = a.replace(/\s+/g, '');
+        const bCompact = b.replace(/\s+/g, '');
+        if (aCompact === bCompact) return 1;
+        if ((aCompact.length >= 4 && bCompact.includes(aCompact)) || (bCompact.length >= 4 && aCompact.includes(bCompact))) {
+            return 0.92;
+        }
+        const tA = new Set(a.split(' ').filter(Boolean));
+        const tB = new Set(b.split(' ').filter(Boolean));
+        let common = 0;
+        tA.forEach((t) => { if (tB.has(t)) common++; });
+        const union = new Set([...tA, ...tB]).size;
+        const jaccard = union ? common / union : 0;
+        const dist = levenshtein(aCompact, bCompact);
+        const maxLen = Math.max(aCompact.length, bCompact.length);
+        const lev = maxLen ? 1 - dist / maxLen : 0;
+        return Math.max(jaccard, lev);
+    }
+
+    function evaluateMatch(docket, disp) {
+        const nameScore = nameSimilarity(docket.partyName, disp.shopName);
+        const nameOk = nameScore >= 0.78;
+
+        const dBoxes = parseInt(docket.boxCount, 10);
+        const boxOk = Number.isFinite(dBoxes) && dBoxes > 0 && disp.totalBoxes > 0 && dBoxes === disp.totalBoxes;
+
+        const dWt = parseFloat(docket.weightKg);
+        const hasWt = Number.isFinite(dWt) && dWt > 0 && disp.totalWeight > 0;
+        const wtDiffPct = hasWt ? (Math.abs(dWt - disp.totalWeight) / disp.totalWeight) : Infinity;
+        const weightOk = hasWt && wtDiffPct <= WEIGHT_TOLERANCE;
+
+        const dPin = cleanPin(docket.pincode);
+        const sPin = cleanPin(disp.pincode);
+        const pinOk = dPin.length === 6 && sPin.length === 6 && dPin === sPin;
+
+        const matchedCount = (nameOk ? 1 : 0) + (boxOk ? 1 : 0) + (weightOk ? 1 : 0) + (pinOk ? 1 : 0);
+        const allFourOk = nameOk && boxOk && weightOk && pinOk;
+        // Ranking score (out of 100) for sorting suggested candidates in pending queue
+        const rankScore = (nameOk ? 35 : nameScore * 28) + (pinOk ? 25 : 0) + (boxOk ? 20 : 0) + (weightOk ? 20 : Math.max(0, 14 - wtDiffPct * 40));
+
+        return {
+            nameOk,
+            nameScore,
+            boxOk,
+            weightOk,
+            wtDiffPct: Number.isFinite(wtDiffPct) ? wtDiffPct : null,
+            pinOk,
+            matchedCount,
+            allFourOk,
+            rankScore,
+            alreadyTracked: !!(disp.docketNo && disp.docketNo !== docket.docketNo)
+        };
+    }
+
+    function findMatchResult(docket) {
+        const b = bridge();
+        const dispatches = b ? b.getOutboundSummaries() : [];
+        if (!dispatches.length) {
+            return { status: 'unmatched', reason: 'No outbound dispatch records loaded', exactMatches: [], candidates: [] };
+        }
+
+        const evaluated = dispatches.map((disp) => ({
+            disp,
+            ev: evaluateMatch(docket, disp)
+        }));
+
+        const exactMatches = evaluated.filter((x) => x.ev.allFourOk && !x.ev.alreadyTracked);
+        const candidates = evaluated
+            .filter((x) => x.ev.rankScore >= 20 || x.ev.matchedCount >= 1)
+            .sort((a, b2) => b2.ev.rankScore - a.ev.rankScore)
+            .slice(0, 12);
+
+        if (exactMatches.length === 1) {
+            return { status: 'auto_matched', target: exactMatches[0], exactMatches, candidates };
+        }
+        if (exactMatches.length > 1) {
+            return {
+                status: 'unmatched',
+                reason: `${exactMatches.length} dispatches match all 4 fields — confirm manually`,
+                exactMatches,
+                candidates: exactMatches.concat(candidates.filter((c) => !exactMatches.includes(c))).slice(0, 12)
+            };
+        }
+
+        const best = candidates[0];
+        if (!best) {
+            return { status: 'unmatched', reason: 'No matching dispatch found', exactMatches: [], candidates: [] };
+        }
+        return {
+            status: 'unmatched',
+            reason: `Only ${best.ev.matchedCount}/4 matched — verify & tap Yes/No`,
+            exactMatches: [],
+            candidates
+        };
+    }
+
+    /* ---------------- Image Compression ---------------- */
+    function readAndCompressImage(file, maxDim, quality) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Could not read photo file.'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('Unsupported or corrupted image.'));
+                img.onload = () => {
+                    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                    const w = Math.max(1, Math.round(img.width * scale));
+                    const h = Math.max(1, Math.round(img.height * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                    resolve({ dataUrl, base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    /* ---------------- Gemini Extraction ---------------- */
+    function getFnUrl() {
+        return (localStorage.getItem(LS_FN_URL) || DEFAULT_FN_URL).trim();
+    }
+
+    function getLocalGeminiKey() {
+        return (localStorage.getItem(LS_LOCAL_KEY) || '').trim();
+    }
+
+    function normalizeExtracted(raw) {
+        return {
+            courierName: String(raw?.courierName || '').trim(),
+            docketNo: String(raw?.docketNo || '').replace(/\s+/g, '').trim(),
+            partyName: String(raw?.partyName || '').trim(),
+            pincode: cleanPin(raw?.pincode || ''),
+            boxCount: raw?.boxCount !== null && raw?.boxCount !== undefined && raw?.boxCount !== ''
+                ? (parseInt(String(raw.boxCount).replace(/[^\d]/g, ''), 10) || null)
+                : null,
+            weightKg: raw?.weightKg !== null && raw?.weightKg !== undefined && raw?.weightKg !== ''
+                ? (parseFloat(String(raw.weightKg).replace(/[^\d.]/g, '')) || null)
+                : null,
+            invoiceNo: String(raw?.invoiceNo || '').trim(),
+            date: String(raw?.date || '').trim()
+        };
+    }
+
+    async function extractViaCloudFunction(base64, mimeType) {
+        const b = bridge();
+        const token = b && b.getAuthToken ? await b.getAuthToken() : '';
+        if (!token) throw new Error('NO_AUTH_TOKEN');
+
+        const url = getFnUrl();
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ imageBase64: base64, mimeType })
+        });
+        if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error(errJson.error || `Cloud Function HTTP ${res.status}`);
+        }
+        const json = await res.json();
+        if (!json || !json.data) throw new Error('Empty response from Cloud Function');
+        return normalizeExtracted(json.data);
+    }
+
+    async function extractViaLocalGeminiKey(base64, mimeType, apiKey) {
+        const prompt = [
+            'You are reading a photo of an Indian courier shipping docket / POD copy / thermal B2B label.',
+            'The photo may be rotated 90 or 180 degrees and may contain handwritten cursive or printed text.',
+            'Extract ONLY these fields as strict JSON:',
+            '- courierName: courier company name (e.g. XPRESSBEES, DELHIVERY SPOTON, BLUEDART, DTDC, SAFEXPRESS).',
+            '- docketNo: tracking / AWB / docket number (often directly under the barcode). No spaces.',
+            '- partyName: receiver / consignee / TO company or shop name (NOT sender/GEONIX).',
+            '- pincode: receiver 6-digit Indian pincode (digits only).',
+            '- boxCount: integer number of boxes/packages. null if unreadable.',
+            '- weightKg: numeric actual weight in kg. null if unreadable.',
+            '- invoiceNo: tax invoice / OID number if visible, else empty string.',
+            '- date: booking/dispatch date if visible (DD/MM/YYYY), else empty string.',
+            'Return valid JSON only.'
+        ].join('\n');
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
+                generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+            })
+        });
+        if (!res.ok) {
+            const errBody = await res.text().catch(() => '');
+            throw new Error(`Gemini API HTTP ${res.status}${errBody ? ': ' + errBody.slice(0, 120) : ''}`);
+        }
+        const json = await res.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        return normalizeExtracted(JSON.parse(text));
+    }
+
+    async function extractDocketFromImage(base64, mimeType) {
+        const localKey = getLocalGeminiKey();
+        // If user entered a local free Gemini key for immediate testing, use it directly
+        if (localKey) {
+            try {
+                return await extractViaLocalGeminiKey(base64, mimeType, localKey);
+            } catch (e) {
+                throw e;
+            }
+        }
+        // Otherwise use the secure Firebase Cloud Function backend
+        return await extractViaCloudFunction(base64, mimeType);
+    }
+
+    /* ---------------- Pending Queue Persistence (Firebase RTDB) ---------------- */
+    function loadLocalPending() {
+        try {
+            const arr = JSON.parse(localStorage.getItem(LS_PENDING_CACHE) || '[]');
+            return Array.isArray(arr) ? arr : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function savePendingList(list) {
+        pendingList = Array.isArray(list) ? list : [];
+        try {
+            localStorage.setItem(LS_PENDING_CACHE, JSON.stringify(pendingList));
+        } catch {
+            // Ignore quota issues if thumbnails exceed localStorage
+        }
+        const b = bridge();
+        if (b && b.isFirebaseReady() && b.getDb()) {
+            b.getDb().ref('wms_data/unmatched_dockets').set(pendingList).catch((err) => {
+                console.warn('Could not sync unmatched_dockets:', err);
+            });
+        }
+        renderPendingQueue();
+    }
+
+    function attachFirebaseListener() {
+        if (firebaseListenerAttached) return;
+        const b = bridge();
+        if (!b || !b.isFirebaseReady() || !b.getDb()) return;
+        firebaseListenerAttached = true;
+        b.getDb().ref('wms_data/unmatched_dockets').on('value', (snap) => {
+            const val = snap.val();
+            if (!val) pendingList = [];
+            else if (Array.isArray(val)) pendingList = val.filter(Boolean);
+            else if (typeof val === 'object') pendingList = Object.values(val).filter(Boolean);
+            try {
+                localStorage.setItem(LS_PENDING_CACHE, JSON.stringify(pendingList));
+            } catch { /* ignore */ }
+            renderPendingQueue();
+        });
+    }
+
+    /* ---------------- UI Status Toast ---------------- */
+    function setStatus(msg, tone) {
+        const el = document.getElementById('docketScanStatus');
+        if (!el) return;
+        if (!msg) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return;
+        }
+        el.style.display = 'flex';
+        el.className = `docket-status-bar ${tone || 'info'}`;
+        el.innerHTML = msg;
+    }
+
+    /* ---------------- Core Processing Flow ---------------- */
+    function processExtractedDocket(docketData, thumbDataUrl) {
+        const normalized = normalizeExtracted(docketData);
+        const match = findMatchResult(normalized);
+
+        if (match.status === 'auto_matched') {
+            const disp = match.target.disp;
+            const b = bridge();
+            const ok = b && b.attachDocket(disp.id, {
+                courierName: normalized.courierName || 'Courier',
+                docketNo: normalized.docketNo,
+                docketMatchedAt: Date.now(),
+                docketMatchMode: 'auto',
+                docketWeightKg: normalized.weightKg,
+                docketBoxes: normalized.boxCount,
+                docketInvoiceNo: normalized.invoiceNo || ''
+            });
+            if (ok) {
+                setStatus(
+                    `<span><strong>Auto-matched (4/4)</strong> — ${esc(normalized.courierName || 'Courier')} <code class="font-mono">${esc(normalized.docketNo || 'N/A')}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})</span>`,
+                    'ok'
+                );
+                return { autoMatched: true, disp };
+            }
+        }
+
+        // Unmatched or ambiguous → add to Pending Queue for Yes/No review
+        const item = {
+            id: `dkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            createdAt: Date.now(),
+            courierName: normalized.courierName,
+            docketNo: normalized.docketNo,
+            partyName: normalized.partyName,
+            pincode: normalized.pincode,
+            boxCount: normalized.boxCount,
+            weightKg: normalized.weightKg,
+            invoiceNo: normalized.invoiceNo,
+            date: normalized.date,
+            reason: match.reason,
+            thumb: thumbDataUrl || ''
+        };
+        savePendingList([item, ...pendingList].slice(0, 80));
+        setStatus(
+            `<span><strong>Moved to Unmatched Pending:</strong> ${esc(match.reason)}.</span>`,
+            'warn'
+        );
+        return { autoMatched: false, item };
+    }
+
+    async function handleFileSelected(file) {
+        if (!file || isBusy) return;
+        isBusy = true;
+        setStatus('<span class="docket-spinner"></span><span>Reading docket with Gemini Vision AI...</span>', 'info');
+
+        let full = null;
+        let thumb = null;
+        try {
+            [full, thumb] = await Promise.all([
+                readAndCompressImage(file, 1600, 0.85),
+                readAndCompressImage(file, 180, 0.65)
+            ]);
+            const extracted = await extractDocketFromImage(full.base64, full.mimeType);
+            processExtractedDocket(extracted, thumb.dataUrl);
+        } catch (err) {
+            const msg = String(err?.message || err);
+            console.warn('Docket AI extract failed:', msg);
+            if (/Failed to fetch|NetworkError|404|CORS|GEMINI_API_KEY|NO_AUTH_TOKEN|500|403/i.test(msg)) {
+                setStatus(
+                    `<span>AI extraction isn't active yet (${esc(msg.slice(0, 90))}). Tap <strong>AI Setup</strong> to connect Cloud Function / Free Gemini Key, or use <strong>Manual</strong>.</span>`,
+                    'bad'
+                );
+                openManualModal({}, thumb ? thumb.dataUrl : '');
+            } else {
+                setStatus(`<span><strong>Scan failed:</strong> ${esc(msg.slice(0, 140))} — you can enter details manually below.</span>`, 'bad');
+                openManualModal({}, thumb ? thumb.dataUrl : '');
+            }
+        } finally {
+            isBusy = false;
+        }
+    }
+
+    /* ---------------- Pending Queue Renderer ---------------- */
+    function buildChip(label, ok, extra) {
+        return `<span class="docket-check-chip ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✕'} ${esc(label)}${extra ? ` <small>${esc(extra)}</small>` : ''}</span>`;
+    }
+
+    function renderPendingQueue() {
+        const container = document.getElementById('docketPendingList');
+        const badge = document.getElementById('docketPendingCount');
+        if (badge) {
+            badge.textContent = `Pending: ${pendingList.length}`;
+            badge.classList.toggle('has-items', pendingList.length > 0);
+        }
+        if (!container) return;
+
+        if (!pendingList.length) {
+            container.innerHTML = '';
+            container.style.display = 'none';
+            return;
+        }
+        container.style.display = 'flex';
+
+        const b = bridge();
+        const allDispatches = b ? b.getOutboundSummaries() : [];
+
+        container.innerHTML = pendingList
+            .map((item) => {
+                const match = findMatchResult(item);
+                const sortedOptions = match.candidates.length
+                    ? match.candidates
+                    : allDispatches.slice(0, 20).map((disp) => ({ disp, ev: evaluateMatch(item, disp) }));
+                const top = sortedOptions[0];
+                const ev = top ? top.ev : { nameOk: false, boxOk: false, weightOk: false, pinOk: false, wtDiffPct: null };
+                const wtExtra = ev.wtDiffPct !== null ? `(${(ev.wtDiffPct * 100).toFixed(1)}%)` : '';
+
+                const optionsHtml = sortedOptions.length
+                    ? sortedOptions
+                          .map((c, idx) => {
+                              const d = c.disp;
+                              const label = `${d.shopName} · ${d.invoiceNo} · PIN ${d.pincode || '—'} · ${d.totalBoxes} box · ${d.totalWeight.toFixed(1)} kg [${c.ev.matchedCount}/4]`;
+                              return `<option value="${esc(d.id)}" ${idx === 0 ? 'selected' : ''}>${esc(label)}</option>`;
+                          })
+                          .join('')
+                    : `<option value="">No outbound dispatches available</option>`;
+
+                return `
+                    <div class="docket-pending-item" data-pending-id="${esc(item.id)}">
+                        <div class="docket-pending-top">
+                            ${item.thumb ? `<img src="${esc(item.thumb)}" alt="Docket photo" class="docket-thumb" data-action="zoom-thumb">` : `<div class="docket-thumb-empty">📄</div>`}
+                            <div class="docket-pending-meta">
+                                <div class="docket-pending-head">
+                                    <span class="docket-courier-pill">${esc(item.courierName || 'COURIER?')}</span>
+                                    <span class="font-mono docket-no-pill">${esc(item.docketNo || 'No Docket #')}</span>
+                                </div>
+                                <div class="docket-pending-reason">${esc(item.reason || 'Needs staff confirmation')}</div>
+                                <div class="docket-edit-grid">
+                                    <label>Party<input type="text" class="dkt-fld" data-fld="partyName" value="${esc(item.partyName || '')}" placeholder="Party name"></label>
+                                    <label>PIN<input type="text" class="dkt-fld font-mono" data-fld="pincode" value="${esc(item.pincode || '')}" maxlength="6" placeholder="6 digits"></label>
+                                    <label>Boxes<input type="number" class="dkt-fld font-mono" data-fld="boxCount" value="${item.boxCount ?? ''}" min="1" placeholder="Boxes"></label>
+                                    <label>Weight (kg)<input type="number" step="0.1" class="dkt-fld font-mono" data-fld="weightKg" value="${item.weightKg ?? ''}" min="0" placeholder="kg"></label>
+                                    <label>Courier<input type="text" class="dkt-fld" data-fld="courierName" value="${esc(item.courierName || '')}" placeholder="Courier"></label>
+                                    <label>Docket #<input type="text" class="dkt-fld font-mono" data-fld="docketNo" value="${esc(item.docketNo || '')}" placeholder="Tracking ID"></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="docket-check-row">
+                            ${buildChip('Name', ev.nameOk)}
+                            ${buildChip('Boxes', ev.boxOk)}
+                            ${buildChip('Weight ±5%', ev.weightOk, wtExtra)}
+                            ${buildChip('PIN', ev.pinOk)}
+                        </div>
+
+                        <div class="docket-match-select-row">
+                            <label class="docket-select-label">Match to dispatch:</label>
+                            <select class="docket-candidate-select" data-pending-id="${esc(item.id)}">${optionsHtml}</select>
+                        </div>
+
+                        <div class="docket-yn-actions">
+                            <button type="button" class="btn-secondary btn-sm" data-action="recheck" data-pending-id="${esc(item.id)}">Re-check</button>
+                            <button type="button" class="docket-btn-no" data-action="reject" data-pending-id="${esc(item.id)}">No — Skip</button>
+                            <button type="button" class="docket-btn-yes" data-action="confirm" data-pending-id="${esc(item.id)}">Yes — Match</button>
+                        </div>
+                    </div>
+                `;
+            })
+            .join('');
+    }
+
+    function readEditedFields(cardEl, item) {
+        const updated = { ...item };
+        cardEl.querySelectorAll('.dkt-fld').forEach((inp) => {
+            const k = inp.dataset.fld;
+            if (k === 'boxCount') updated[k] = inp.value ? parseInt(inp.value, 10) : null;
+            else if (k === 'weightKg') updated[k] = inp.value ? parseFloat(inp.value) : null;
+            else if (k === 'pincode') updated[k] = cleanPin(inp.value);
+            else updated[k] = inp.value.trim();
+        });
+        return updated;
+    }
+
+    /* ---------------- Modals ---------------- */
+    let manualThumb = '';
+    function openManualModal(prefill, thumbUrl) {
+        manualThumb = thumbUrl || '';
+        const modal = document.getElementById('docketManualModal');
+        if (!modal) return;
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+        set('dktManualCourier', prefill?.courierName || '');
+        set('dktManualDocketNo', prefill?.docketNo || '');
+        set('dktManualParty', prefill?.partyName || '');
+        set('dktManualPin', prefill?.pincode || '');
+        set('dktManualBoxes', prefill?.boxCount ?? '');
+        set('dktManualWeight', prefill?.weightKg ?? '');
+        const thumbPreview = document.getElementById('dktManualThumb');
+        if (thumbPreview) {
+            if (manualThumb) { thumbPreview.src = manualThumb; thumbPreview.style.display = 'block'; }
+            else { thumbPreview.style.display = 'none'; }
+        }
+        modal.classList.add('active');
+    }
+
+    function openAiConfigModal() {
+        const modal = document.getElementById('docketAiConfigModal');
+        if (!modal) return;
+        const fnInp = document.getElementById('dktCfgFnUrl');
+        const keyInp = document.getElementById('dktCfgGeminiKey');
+        if (fnInp) fnInp.value = getFnUrl();
+        if (keyInp) keyInp.value = getLocalGeminiKey();
+        modal.classList.add('active');
+    }
+
+    function openPhotoPreview(src) {
+        const modal = document.getElementById('docketPhotoModal');
+        const img = document.getElementById('docketPhotoPreviewImg');
+        if (!modal || !img || !src) return;
+        img.src = src;
+        modal.classList.add('active');
+    }
+
+    /* ---------------- Event Wiring ---------------- */
+    function bindUI() {
+        const camInp = document.getElementById('docketCameraInput');
+        const galInp = document.getElementById('docketGalleryInput');
+        const btnCam = document.getElementById('btnDocketCamera');
+        const btnGal = document.getElementById('btnDocketGallery');
+        const btnManual = document.getElementById('btnDocketManual');
+        const btnAiCfg = document.getElementById('btnDocketAiSetup');
+
+        if (btnCam && camInp) btnCam.addEventListener('click', () => { camInp.value = ''; camInp.click(); });
+        if (btnGal && galInp) btnGal.addEventListener('click', () => { galInp.value = ''; galInp.click(); });
+        if (camInp) camInp.addEventListener('change', (e) => handleFileSelected(e.target.files?.[0]));
+        if (galInp) galInp.addEventListener('change', (e) => handleFileSelected(e.target.files?.[0]));
+        if (btnManual) btnManual.addEventListener('click', () => openManualModal({}, ''));
+        if (btnAiCfg) btnAiCfg.addEventListener('click', openAiConfigModal);
+
+        // Close buttons on modals
+        document.querySelectorAll('[data-close-docket-modal]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const m = document.getElementById(btn.dataset.closeDocketModal);
+                if (m) m.classList.remove('active');
+            });
+        });
+
+        // Save AI settings
+        const saveCfgBtn = document.getElementById('btnSaveDocketAiCfg');
+        if (saveCfgBtn) {
+            saveCfgBtn.addEventListener('click', () => {
+                const fnUrl = (document.getElementById('dktCfgFnUrl')?.value || '').trim();
+                const gemKey = (document.getElementById('dktCfgGeminiKey')?.value || '').trim();
+                if (fnUrl) localStorage.setItem(LS_FN_URL, fnUrl);
+                else localStorage.removeItem(LS_FN_URL);
+                if (gemKey) localStorage.setItem(LS_LOCAL_KEY, gemKey);
+                else localStorage.removeItem(LS_LOCAL_KEY);
+                document.getElementById('docketAiConfigModal')?.classList.remove('active');
+                setStatus(
+                    gemKey
+                        ? '<span>AI settings saved locally — ready to scan dockets with Gemini Vision!</span>'
+                        : '<span>Cloud Function URL saved — ready once deployed on Firebase Blaze.</span>',
+                    'ok'
+                );
+            });
+        }
+
+        // Manual form submit → run exact same 4-way matcher
+        const manualForm = document.getElementById('docketManualForm');
+        if (manualForm) {
+            manualForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const data = {
+                    courierName: document.getElementById('dktManualCourier')?.value || '',
+                    docketNo: document.getElementById('dktManualDocketNo')?.value || '',
+                    partyName: document.getElementById('dktManualParty')?.value || '',
+                    pincode: document.getElementById('dktManualPin')?.value || '',
+                    boxCount: document.getElementById('dktManualBoxes')?.value || '',
+                    weightKg: document.getElementById('dktManualWeight')?.value || ''
+                };
+                if (!data.docketNo.trim()) {
+                    alert('Please enter the Docket / Tracking Number.');
+                    return;
+                }
+                document.getElementById('docketManualModal')?.classList.remove('active');
+                processExtractedDocket(data, manualThumb);
+                manualThumb = '';
+            });
+        }
+
+        // Pending Queue delegation (Confirm Yes / Reject No / Re-check / Candidate change / Photo zoom)
+        const pendingEl = document.getElementById('docketPendingList');
+        if (pendingEl) {
+            pendingEl.addEventListener('change', (e) => {
+                const sel = e.target.closest('.docket-candidate-select');
+                if (!sel) return;
+                const card = sel.closest('.docket-pending-item');
+                const pid = sel.dataset.pendingId;
+                const item = pendingList.find((x) => x.id === pid);
+                const b = bridge();
+                if (!card || !item || !b) return;
+                const disp = b.getOutboundSummaries().find((d) => d.id === sel.value);
+                if (!disp) return;
+                const edited = readEditedFields(card, item);
+                const ev = evaluateMatch(edited, disp);
+                const wtExtra = ev.wtDiffPct !== null ? `(${(ev.wtDiffPct * 100).toFixed(1)}%)` : '';
+                const row = card.querySelector('.docket-check-row');
+                if (row) {
+                    row.innerHTML =
+                        buildChip('Name', ev.nameOk) +
+                        buildChip('Boxes', ev.boxOk) +
+                        buildChip('Weight ±5%', ev.weightOk, wtExtra) +
+                        buildChip('PIN', ev.pinOk);
+                }
+            });
+
+            pendingEl.addEventListener('click', (e) => {
+                const zoom = e.target.closest('[data-action="zoom-thumb"]');
+                if (zoom) {
+                    openPhotoPreview(zoom.getAttribute('src'));
+                    return;
+                }
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+                const action = btn.dataset.action;
+                const pid = btn.dataset.pendingId;
+                const idx = pendingList.findIndex((x) => x.id === pid);
+                if (idx === -1) return;
+                const card = btn.closest('.docket-pending-item');
+                const edited = card ? readEditedFields(card, pendingList[idx]) : pendingList[idx];
+
+                if (action === 'recheck') {
+                    const m = findMatchResult(edited);
+                    const next = [...pendingList];
+                    next[idx] = { ...edited, reason: m.reason };
+                    savePendingList(next);
+                    if (m.status === 'auto_matched') {
+                        setStatus('<span>All 4 fields now match! Tap <strong>Yes — Match</strong> to attach tracking.</span>', 'ok');
+                    }
+                    return;
+                }
+
+                if (action === 'reject') {
+                    if (!confirm(`Remove pending docket ${edited.docketNo || ''} without matching?`)) return;
+                    const next = pendingList.filter((x) => x.id !== pid);
+                    savePendingList(next);
+                    setStatus('<span>Pending docket removed.</span>', 'info');
+                    return;
+                }
+
+                if (action === 'confirm') {
+                    const sel = card?.querySelector('.docket-candidate-select');
+                    const logId = sel ? sel.value : '';
+                    const b = bridge();
+                    if (!logId || !b) {
+                        alert('Please select a dispatch record to match.');
+                        return;
+                    }
+                    const disp = b.getOutboundSummaries().find((d) => d.id === logId);
+                    if (!disp) {
+                        alert('Selected dispatch record not found.');
+                        return;
+                    }
+                    if (!edited.docketNo) {
+                        alert('Docket / Tracking Number is empty. Please fill it before confirming.');
+                        return;
+                    }
+                    const ok = b.attachDocket(logId, {
+                        courierName: edited.courierName || 'Courier',
+                        docketNo: edited.docketNo,
+                        docketMatchedAt: Date.now(),
+                        docketMatchMode: 'manual',
+                        docketWeightKg: edited.weightKg,
+                        docketBoxes: edited.boxCount,
+                        docketInvoiceNo: edited.invoiceNo || ''
+                    });
+                    if (ok) {
+                        const next = pendingList.filter((x) => x.id !== pid);
+                        savePendingList(next);
+                        setStatus(
+                            `<span><strong>Matched (Manual Yes):</strong> ${esc(edited.courierName || 'Courier')} <code class="font-mono">${esc(edited.docketNo)}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})</span>`,
+                            'ok'
+                        );
+                    }
+                }
+            });
+        }
+    }
+
+    /* ---------------- Public Init ---------------- */
+    window.__wmsDocketOnAuthReady = function () {
+        attachFirebaseListener();
+        renderPendingQueue();
+    };
+
+    window.__wmsDocketRefresh = function () {
+        renderPendingQueue();
+    };
+
+    // Expose pure matcher helper for testing
+    window.__wmsDocketTest = {
+        evaluateMatch,
+        findMatchResult,
+        nameSimilarity
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        pendingList = loadLocalPending();
+        bindUI();
+        renderPendingQueue();
+        const b = bridge();
+        if (b && b.isFirebaseReady()) attachFirebaseListener();
+    });
+})();
