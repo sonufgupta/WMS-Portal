@@ -1,31 +1,32 @@
 /* ==========================================================================
-   WMS PORTAL — MODERN DESIGN SYSTEM (v2)
-   Look: clean SaaS inventory (Zoho-like) — indigo brand, slate neutrals.
+   WMS PORTAL — STYLE B: SOFT MINIMAL (White & Charcoal Black)
+   Look: quiet alabaster, pure white hairline cards, charcoal ink, zero glow.
    Rule: every legacy class name / CSS variable is preserved so app.js works.
    Sections: 1 Tokens | 2 Base | 3 Layout | 4 Components | 5 Modals
              6 Scan/Box UI | 7 Log Cards | 8 Misc | 9 Responsive
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
-/* ---------- 1. TOKENS ---------- */
+/* ---------- 1. TOKENS (Style B — Soft Minimal) ---------- */
 :root,
 [data-theme="light"] {
-    --bg-primary: #f6f8fc;
-    --bg-secondary: #eef2f9;
+    --bg-primary: #fafaf9;
+    --bg-secondary: #f5f5f4;
     --bg-card: #ffffff;
-    --bg-soft: #f1f5fd;
-    --border-color: #e3e8f2;
-    --border-subtle: #eef1f8;
-    --text-primary: #0d1526;
-    --text-secondary: #47536b;
-    --text-muted: #7b879e;
+    --bg-soft: #f5f5f4;
+    --border-color: #e7e5e4;
+    --border-subtle: #f0efed;
+    --text-primary: #1c1917;
+    --text-secondary: #44403c;
+    --text-muted: #78716c;
 
-    --brand: #4f46e5;
-    --brand-dark: #4338ca;
-    --brand-grad: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-    --brand-soft: rgba(79, 70, 229, 0.10);
-    --brand-glow: rgba(79, 70, 229, 0.22);
+    --brand: #1c1917;
+    --brand-dark: #292524;
+    --brand-grad: #1c1917;
+    --brand-soft: #f5f5f4;
+    --brand-glow: rgba(28, 25, 23, 0.08);
+    --accent-fg: #fafaf9;
 
     /* Legacy names (HTML + app.js use these) */
     --accent-red: var(--brand);
@@ -33,62 +34,68 @@
     --accent-red-glow: var(--brand-glow);
     --accent-red-subtle: var(--brand-soft);
     --accent-crimson-gradient: var(--brand-grad);
-    --accent-ruby-glow: 0 4px 14px var(--brand-glow);
+    --accent-ruby-glow: 0 2px 6px var(--brand-glow);
 
-    --accent-blue: #2563eb;
-    --accent-blue-glow: rgba(37, 99, 235, 0.14);
-    --accent-emerald: #0f9d63;
-    --accent-emerald-glow: rgba(15, 157, 99, 0.12);
-    --accent-amber: #c2760a;
-    --accent-amber-glow: rgba(194, 118, 10, 0.14);
-    --accent-rose: #e11d48;
-    --accent-rose-glow: rgba(225, 29, 72, 0.10);
-    --accent-purple: #7c3aed;
-    --accent-purple-glow: rgba(124, 58, 237, 0.10);
+    --accent-blue: #44403c;
+    --accent-blue-glow: rgba(68, 64, 60, 0.10);
+    --accent-emerald: #15803d;
+    --accent-emerald-glow: #f0fdf4;
+    --accent-amber: #a16207;
+    --accent-amber-glow: #fefce8;
+    --accent-rose: #be123c;
+    --accent-rose-glow: #fff1f2;
+    --accent-purple: #44403c;
+    --accent-purple-glow: #f5f5f4;
 
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    --radius-sm: 8px;
-    --radius-md: 11px;
+    --radius-sm: 9px;
+    --radius-md: 12px;
     --radius-lg: 16px;
-    --radius-xl: 22px;
+    --radius-xl: 20px;
 
-    --shadow-sm: 0 1px 2px rgba(13, 21, 38, 0.06);
-    --shadow-md: 0 6px 18px rgba(13, 21, 38, 0.07);
-    --shadow-lg: 0 20px 50px rgba(13, 21, 38, 0.14);
+    --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+    --shadow-md: 0 4px 14px rgba(28, 25, 23, 0.05);
+    --shadow-lg: 0 16px 40px -8px rgba(28, 25, 23, 0.12);
 
-    --sidebar-width: 258px;
-    --header-height: 68px;
-    --transition-smooth: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+    --sidebar-width: 256px;
+    --header-height: 62px;
+    --transition-smooth: all 0.16s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 [data-theme="dark"] {
-    --bg-primary: #0b1020;
-    --bg-secondary: #111730;
-    --bg-card: #141b30;
-    --bg-soft: #1b2340;
-    --border-color: #26304d;
-    --border-subtle: #1e2742;
-    --text-primary: #eef2ff;
-    --text-secondary: #b3bdd8;
-    --text-muted: #8391b3;
+    --bg-primary: #141413;
+    --bg-secondary: #1c1c1a;
+    --bg-card: #1c1c1a;
+    --bg-soft: #262523;
+    --border-color: #2e2d2a;
+    --border-subtle: #242321;
+    --text-primary: #f5f5f4;
+    --text-secondary: #d6d3d1;
+    --text-muted: #a8a29e;
 
-    --brand: #818cf8;
-    --brand-dark: #a5b4fc;
-    --brand-grad: linear-gradient(135deg, #818cf8 0%, #6366f1 100%);
-    --brand-soft: rgba(129, 140, 248, 0.16);
-    --brand-glow: rgba(129, 140, 248, 0.28);
+    --brand: #f5f5f4;
+    --brand-dark: #e7e5e4;
+    --brand-grad: #f5f5f4;
+    --brand-soft: #262523;
+    --brand-glow: rgba(245, 245, 244, 0.10);
+    --accent-fg: #1c1917;
 
-    --accent-blue: #60a5fa;
-    --accent-emerald: #34d399;
-    --accent-amber: #fbbf24;
+    --accent-blue: #d6d3d1;
+    --accent-blue-glow: rgba(214, 211, 209, 0.12);
+    --accent-emerald: #4ade80;
+    --accent-emerald-glow: rgba(74, 222, 128, 0.12);
+    --accent-amber: #facc15;
+    --accent-amber-glow: rgba(250, 204, 21, 0.12);
     --accent-rose: #fb7185;
-    --accent-purple: #a78bfa;
+    --accent-rose-glow: rgba(251, 113, 133, 0.12);
+    --accent-purple: #d6d3d1;
+    --accent-purple-glow: rgba(214, 211, 209, 0.10);
 
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.45);
-    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.42);
+    --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.58);
 }
 
 /* ---------- 2. BASE ---------- */
@@ -173,10 +180,10 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
 .logo-icon {
     width: 36px; height: 36px; min-width: 36px;
     border-radius: 11px;
-    background: var(--brand-grad);
-    color: #fff;
+    background: var(--brand);
+    color: var(--accent-fg);
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 6px 16px var(--brand-glow);
+    box-shadow: none;
 }
 .logo-icon svg { width: 20px; height: 20px; stroke-width: 2.2; }
 
@@ -464,16 +471,16 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0
     gap: 7px;
     padding: 10px 16px;
     border-radius: var(--radius-md);
-    background: var(--brand-grad);
-    color: #fff;
+    background: var(--brand);
+    color: var(--accent-fg);
     font-size: 0.86rem;
-    font-weight: 800;
-    border: 1px solid transparent;
-    box-shadow: 0 4px 14px var(--brand-glow);
+    font-weight: 700;
+    border: 1px solid var(--brand);
+    box-shadow: none;
     transition: var(--transition-smooth);
     white-space: nowrap;
 }
-.btn-primary:hover { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 8px 22px var(--brand-glow); }
+.btn-primary:hover { opacity: 0.9; transform: none; box-shadow: none; }
 .btn-primary:active { transform: translateY(0); filter: brightness(0.97); }
 .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
 .btn-primary svg { width: 16px; height: 16px; stroke-width: 2.2; }
@@ -1967,5 +1974,127 @@ html, body, .app-container, .main-panel {
     min-width: 480px;
 }
 
+/* ---------- 10. STYLE B (SOFT MINIMAL) QUIET POLISH ---------- */
+.dashboard-card {
+    box-shadow: none !important;
+    border-color: var(--border-color) !important;
+}
 
+.overview-kpi-card {
+    background: var(--bg-soft) !important;
+    border: 1px solid var(--border-color) !important;
+    box-shadow: none !important;
+}
 
+.nav-link.active {
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    font-weight: 700;
+}
+.nav-link.active::before {
+    background: var(--brand);
+}
+
+#btnEditOutboundSessionInfo {
+    background: var(--brand) !important;
+    border-color: var(--brand) !important;
+    color: var(--accent-fg) !important;
+    box-shadow: none !important;
+}
+
+#endOutboundSessionBtn,
+#endInboundSessionBtn {
+    box-shadow: none !important;
+}
+
+[data-theme="dark"] #endOutboundSessionBtn,
+[data-theme="dark"] #endInboundSessionBtn,
+[data-theme="dark"] .btn-danger {
+    color: #0b0b0a !important;
+}
+
+/* Calm monochrome camera barcode scan button matching Style B */
+.wms-cam-scan-btn {
+    border-color: var(--border-color) !important;
+    background: var(--bg-soft) !important;
+    color: var(--text-primary) !important;
+    box-shadow: none !important;
+}
+.wms-cam-scan-btn:hover {
+    background: var(--brand) !important;
+    color: var(--accent-fg) !important;
+    border-color: var(--brand) !important;
+}
+
+/* Subtle range slider track & thumb matching Style B */
+#inputSpeakerSpeed,
+#speakerSpeedControlContainer input[type="range"] {
+    background: var(--border-color) !important;
+    height: 4px !important;
+    border-radius: 99px !important;
+    accent-color: var(--brand);
+}
+#speakerSpeedControlContainer input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--brand) !important;
+}
+
+/* Keep long KPI values like 41233.267 kg neat on one line on desktop */
+.overview-kpi-value {
+    font-size: clamp(0.95rem, 1.25vw, 1.28rem) !important;
+}
+
+/* Ensure crisp dark ink on bright accent/pastel inline buttons in Dark mode */
+[data-theme="dark"] #btnJoinInboundSession,
+[data-theme="dark"] #btnJoinOutboundSession,
+[data-theme="dark"] #outboundQueueBadge,
+[data-theme="dark"] #btnMarkAsDamaged,
+[data-theme="dark"] #btnMarkNoSerialDamaged,
+[data-theme="dark"] #btnSaveUploadedOda,
+[data-theme="dark"] #confirmOutboundSessionBtn,
+[data-theme="dark"] #confirmUnrecognizedModalBtn,
+[data-theme="dark"] #confirmOutboundAddProductBtn,
+[data-theme="dark"] button.btn-primary[style*="color:white"],
+[data-theme="dark"] button.btn-primary[style*="color: white"] {
+    color: #141413 !important;
+}
+
+/* Clean quiet modal backdrop */
+.modal-overlay {
+    background: rgba(28, 25, 23, 0.48) !important;
+}
+.modal-card, .modal-content {
+    box-shadow: var(--shadow-lg) !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Clean quiet primary button in download/action row */
+#btnDownloadStockReportExcel {
+    background: var(--accent-emerald-glow) !important;
+    border-color: rgba(21, 128, 61, 0.28) !important;
+    color: var(--accent-emerald) !important;
+    box-shadow: none !important;
+}
+[data-theme="dark"] #btnDownloadStockReportExcel {
+    border-color: rgba(74, 222, 128, 0.28) !important;
+}
+
+#btnOpenEmailConfig {
+    background: var(--bg-soft) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-primary) !important;
+    box-shadow: none !important;
+}
+
+#btnAdminResetPortal {
+    background: var(--accent-rose-glow) !important;
+    border-color: rgba(190, 18, 60, 0.28) !important;
+    color: var(--accent-rose) !important;
+    box-shadow: none !important;
+}
+[data-theme="dark"] #btnAdminResetPortal {
+    border-color: rgba(251, 113, 133, 0.30) !important;
+}
