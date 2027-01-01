@@ -139,36 +139,57 @@
         }));
 
         const exactMatches = evaluated.filter((x) => x.ev.allFourOk && !x.ev.alreadyTracked);
-        const candidates = evaluated
-            .filter((x) => x.ev.rankScore >= 20 || x.ev.matchedCount >= 1)
-            .sort((a, b2) => b2.ev.rankScore - a.ev.rankScore)
-            .slice(0, 12);
+        const byRank = (a, b2) => b2.ev.rankScore - a.ev.rankScore;
+
+        // Strictly show RELEVANT candidates — never pollute the list with unrelated 0/4 or random 1/4 parties
+        const bothNameAndPin = evaluated.filter((x) => x.ev.nameOk && x.ev.pinOk).sort(byRank);
+        const nameOrPin = evaluated.filter((x) => x.ev.nameOk || x.ev.pinOk).sort(byRank);
+        const atLeastTwo = evaluated.filter((x) => x.ev.matchedCount >= 2).sort(byRank);
+
+        let candidates = [];
+        let candidateScope = 'none';
+        if (bothNameAndPin.length) {
+            // Same party + same PIN: show only that party's records (untracked first, max 8)
+            candidates = bothNameAndPin.slice(0, 8);
+            candidateScope = 'name_and_pin';
+        } else if (nameOrPin.length) {
+            candidates = nameOrPin.slice(0, 8);
+            candidateScope = 'name_or_pin';
+        } else if (atLeastTwo.length) {
+            candidates = atLeastTwo.slice(0, 5);
+            candidateScope = 'partial';
+        } else {
+            candidates = evaluated.filter((x) => x.ev.matchedCount >= 1).sort(byRank).slice(0, 3);
+            candidateScope = candidates.length ? 'weak' : 'none';
+        }
 
         if (exactMatches.length === 1) {
-            return { status: 'auto_matched', target: exactMatches[0], exactMatches, candidates };
+            return { status: 'auto_matched', target: exactMatches[0], exactMatches, candidates, candidateScope: 'exact' };
         }
         if (exactMatches.length > 1) {
             return {
                 status: 'unmatched',
                 reason: `${exactMatches.length} dispatches match all 4 fields — confirm manually`,
                 exactMatches,
-                candidates: exactMatches.concat(candidates.filter((c) => !exactMatches.includes(c))).slice(0, 12)
+                candidates: exactMatches.concat(candidates.filter((c) => !exactMatches.includes(c))).slice(0, 8),
+                candidateScope: 'multiple_exact'
             };
         }
 
         const best = candidates[0];
         if (!best) {
-            return { status: 'unmatched', reason: 'No matching dispatch found', exactMatches: [], candidates: [] };
+            return { status: 'unmatched', reason: 'No matching dispatch found', exactMatches: [], candidates: [], candidateScope: 'none' };
         }
         return {
             status: 'unmatched',
             reason: `Only ${best.ev.matchedCount}/4 matched — verify & tap Yes/No`,
             exactMatches: [],
-            candidates
+            candidates,
+            candidateScope
         };
     }
 
-    /* ---------------- Image Compression ---------------- */
+    /* ---------------- Image Compression & Rotation ---------------- */
     function readAndCompressImage(file, maxDim, quality) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -194,6 +215,36 @@
         });
     }
 
+    function rotateDataUrl(dataUrl, degreesCW, maxDim, quality) {
+        return new Promise((resolve, reject) => {
+            const deg = ((parseInt(degreesCW, 10) || 0) % 360 + 360) % 360;
+            const img = new Image();
+            img.onerror = () => reject(new Error('Image rotation failed.'));
+            img.onload = () => {
+                const swap = deg === 90 || deg === 270;
+                const srcW = img.width;
+                const srcH = img.height;
+                const outW = swap ? srcH : srcW;
+                const outH = swap ? srcW : srcH;
+                const scale = maxDim ? Math.min(1, maxDim / Math.max(outW, outH)) : 1;
+                const cw = Math.max(1, Math.round(outW * scale));
+                const ch = Math.max(1, Math.round(outH * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = cw;
+                canvas.height = ch;
+                const ctx = canvas.getContext('2d');
+                ctx.translate(cw / 2, ch / 2);
+                ctx.rotate((deg * Math.PI) / 180);
+                const dw = swap ? ch : cw;
+                const dh = swap ? cw : ch;
+                ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+                const outUrl = canvas.toDataURL('image/jpeg', quality || 0.90);
+                resolve({ dataUrl: outUrl, base64: outUrl.split(',')[1], mimeType: 'image/jpeg' });
+            };
+            img.src = dataUrl;
+        });
+    }
+
     /* ---------------- Gemini Extraction ---------------- */
     function getFnUrl() {
         return (localStorage.getItem(LS_FN_URL) || DEFAULT_FN_URL).trim();
@@ -203,24 +254,92 @@
         return (localStorage.getItem(LS_LOCAL_KEY) || '').trim();
     }
 
+    function getKnownPartyNames() {
+        const b = bridge();
+        if (!b || !b.getOutboundSummaries) return [];
+        const seen = new Set();
+        const names = [];
+        for (const d of b.getOutboundSummaries()) {
+            const n = String(d.shopName || '').trim();
+            if (n && !seen.has(n.toUpperCase())) {
+                seen.add(n.toUpperCase());
+                names.push(n);
+                if (names.length >= 60) break;
+            }
+        }
+        return names;
+    }
+
+    function buildDocketPrompt(isSecondPass) {
+        const parties = getKnownPartyNames();
+        const partyHint = parties.length
+            ? `Known receiver shop names for spelling help ONLY (if handwritten name closely matches one, use its clean spelling; otherwise transcribe literally; NEVER guess from this list if it doesn't match): ${parties.join(' | ')}`
+            : '';
+        return [
+            'You are reading a photo of an Indian courier shipping docket / POD copy / thermal B2B label.',
+            isSecondPass
+                ? 'This image has been rotated upright. Read every printed and handwritten character carefully.'
+                : 'The photo may be rotated 90, 180, or 270 degrees. First determine how many degrees CLOCKWISE (0, 90, 180, or 270) the image must be rotated so the printed courier logo (XPRESSBEES / DELHIVERY SPOTON) is upright at the top and readable left-to-right.',
+            'Critical layout rules for XPRESSBEES handwritten POD slips:',
+            '- "Receiver" (under CONSIGNEE DETAILS, right half) is the partyName. NEVER return GEONIX (the sender).',
+            '- "Pincode" (under CONSIGNEE DETAILS) is the 6-digit receiver pincode.',
+            '- Under "SHIPMENT DETAILS":',
+            '  * "Dimensions (cm)" contains L×B×H like 39x32x21 or 48x47x35 — IGNORE for weight.',
+            '  * "Actual weight (kg)" is the rightmost cell DIRECTLY RIGHT of Dimensions (cm). It holds ONE handwritten number like 114, 220, 127. Read those handwritten digits LITERALLY!',
+            '  * NEVER compute volumetric weight (L×B×H/divisor). NEVER confuse "Declared Value" (e.g. 58410, 206500, 86730) with weight!',
+            '  * "Total Pkgs" (e.g. 60 BOX, 20 BOX, 08 BOX) is boxCount (integer only).',
+            '- The barcode number (e.g. 91697209127) is docketNo.',
+            'Critical layout rules for DELHIVERY SPOTON thermal labels:',
+            '- "TO:" line has partyName and 6-digit pincode.',
+            '- "BOX:" / "COUNT" is boxCount. "WT:" is weightKg. Barcode number is docketNo.',
+            partyHint,
+            'Return ONLY valid JSON with these exact keys:',
+            '{',
+            '  "rotationNeededCW": 0 | 90 | 180 | 270,',
+            '  "courierName": "string",',
+            '  "docketNo": "string (digits/letters only, no spaces)",',
+            '  "partyName": "string",',
+            '  "pincode": "string (6 digits only)",',
+            '  "rawBoxText": "exact text seen in Total Pkgs / BOX cell",',
+            '  "boxCount": integer or null,',
+            '  "rawWeightText": "exact text seen in Actual weight (kg) / WT cell",',
+            '  "weightKg": number or null,',
+            '  "invoiceNo": "string (Tax Invoice / OID if visible, else empty)",',
+            '  "date": "string (DD/MM/YYYY if visible, else empty)"',
+            '}'
+        ].filter(Boolean).join('\n');
+    }
+
     function normalizeExtracted(raw) {
+        const rot = parseInt(raw?.rotationNeededCW, 10);
+        // Fallback parse from rawWeightText / rawBoxText if numeric field came back null
+        const wtCandidate = (raw?.weightKg !== null && raw?.weightKg !== undefined && raw?.weightKg !== '')
+            ? raw.weightKg
+            : raw?.rawWeightText;
+        const boxCandidate = (raw?.boxCount !== null && raw?.boxCount !== undefined && raw?.boxCount !== '')
+            ? raw.boxCount
+            : raw?.rawBoxText;
+        const wtNum = wtCandidate !== null && wtCandidate !== undefined && wtCandidate !== ''
+            ? parseFloat(String(wtCandidate).replace(/[^0-9.]/g, ''))
+            : NaN;
+        const boxNum = boxCandidate !== null && boxCandidate !== undefined && boxCandidate !== ''
+            ? parseInt(String(boxCandidate).replace(/[^0-9]/g, ''), 10)
+            : NaN;
+
         return {
+            rotationNeededCW: [0, 90, 180, 270].includes(rot) ? rot : 0,
             courierName: String(raw?.courierName || '').trim(),
             docketNo: String(raw?.docketNo || '').replace(/\s+/g, '').trim(),
             partyName: String(raw?.partyName || '').trim(),
             pincode: cleanPin(raw?.pincode || ''),
-            boxCount: raw?.boxCount !== null && raw?.boxCount !== undefined && raw?.boxCount !== ''
-                ? (parseInt(String(raw.boxCount).replace(/[^\d]/g, ''), 10) || null)
-                : null,
-            weightKg: raw?.weightKg !== null && raw?.weightKg !== undefined && raw?.weightKg !== ''
-                ? (parseFloat(String(raw.weightKg).replace(/[^\d.]/g, '')) || null)
-                : null,
+            boxCount: Number.isFinite(boxNum) && boxNum > 0 ? boxNum : null,
+            weightKg: Number.isFinite(wtNum) && wtNum > 0 ? wtNum : null,
             invoiceNo: String(raw?.invoiceNo || '').trim(),
             date: String(raw?.date || '').trim()
         };
     }
 
-    async function extractViaCloudFunction(base64, mimeType) {
+    async function extractViaCloudFunction(base64, mimeType, isSecondPass) {
         const b = bridge();
         const token = b && b.getAuthToken ? await b.getAuthToken() : '';
         if (!token) throw new Error('NO_AUTH_TOKEN');
@@ -232,7 +351,12 @@
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`
             },
-            body: JSON.stringify({ imageBase64: base64, mimeType })
+            body: JSON.stringify({
+                imageBase64: base64,
+                mimeType,
+                isSecondPass: !!isSecondPass,
+                knownParties: getKnownPartyNames()
+            })
         });
         if (!res.ok) {
             const errJson = await res.json().catch(() => ({}));
@@ -243,52 +367,58 @@
         return normalizeExtracted(json.data);
     }
 
-    async function extractViaLocalGeminiKey(base64, mimeType, apiKey) {
-        const prompt = [
-            'You are reading a photo of an Indian courier shipping docket / POD copy / thermal B2B label.',
-            'The photo may be rotated 90 or 180 degrees and may contain handwritten cursive or printed text.',
-            'Extract ONLY these fields as strict JSON:',
-            '- courierName: courier company name (e.g. XPRESSBEES, DELHIVERY SPOTON, BLUEDART, DTDC, SAFEXPRESS).',
-            '- docketNo: tracking / AWB / docket number (often directly under the barcode). No spaces.',
-            '- partyName: receiver / consignee / TO company or shop name (NOT sender/GEONIX).',
-            '- pincode: receiver 6-digit Indian pincode (digits only).',
-            '- boxCount: integer number of boxes/packages. null if unreadable.',
-            '- weightKg: numeric actual weight in kg. null if unreadable.',
-            '- invoiceNo: tax invoice / OID number if visible, else empty string.',
-            '- date: booking/dispatch date if visible (DD/MM/YYYY), else empty string.',
-            'Return valid JSON only.'
-        ].join('\n');
-
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const res = await fetch(url, {
+    async function callGeminiGenerate(url, payload) {
+        let res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
-                generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
-            })
+            body: JSON.stringify(payload)
         });
+        // Safe fallback if thinkingConfig is unsupported by an older key/model endpoint
+        if (!res.ok && res.status === 400 && payload.generationConfig?.thinkingConfig) {
+            const cleanPayload = {
+                ...payload,
+                generationConfig: { ...payload.generationConfig }
+            };
+            delete cleanPayload.generationConfig.thinkingConfig;
+            res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(cleanPayload)
+            });
+        }
+        return res;
+    }
+
+    async function extractViaLocalGeminiKey(base64, mimeType, apiKey, isSecondPass) {
+        const prompt = buildDocketPrompt(isSecondPass);
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const payload = {
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
+            generationConfig: {
+                temperature: 0,
+                responseMimeType: 'application/json',
+                thinkingConfig: { thinkingBudget: 512 }
+            }
+        };
+        const res = await callGeminiGenerate(url, payload);
         if (!res.ok) {
             const errBody = await res.text().catch(() => '');
             throw new Error(`Gemini API HTTP ${res.status}${errBody ? ': ' + errBody.slice(0, 120) : ''}`);
         }
         const json = await res.json();
-        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        // Skip any thought part if returned separately
+        const textPart = parts.find((p) => !p.thought && typeof p.text === 'string') || parts[parts.length - 1];
+        const text = textPart?.text || '{}';
         return normalizeExtracted(JSON.parse(text));
     }
 
-    async function extractDocketFromImage(base64, mimeType) {
+    async function extractDocketFromImage(base64, mimeType, isSecondPass) {
         const localKey = getLocalGeminiKey();
-        // If user entered a local free Gemini key for immediate testing, use it directly
         if (localKey) {
-            try {
-                return await extractViaLocalGeminiKey(base64, mimeType, localKey);
-            } catch (e) {
-                throw e;
-            }
+            return await extractViaLocalGeminiKey(base64, mimeType, localKey, isSecondPass);
         }
-        // Otherwise use the secure Firebase Cloud Function backend
-        return await extractViaCloudFunction(base64, mimeType);
+        return await extractViaCloudFunction(base64, mimeType, isSecondPass);
     }
 
     /* ---------------- Pending Queue Persistence (Firebase RTDB) ---------------- */
@@ -406,10 +536,38 @@
         let thumb = null;
         try {
             [full, thumb] = await Promise.all([
-                readAndCompressImage(file, 1600, 0.85),
-                readAndCompressImage(file, 180, 0.65)
+                readAndCompressImage(file, 2048, 0.92),
+                readAndCompressImage(file, 220, 0.72)
             ]);
-            const extracted = await extractDocketFromImage(full.base64, full.mimeType);
+            let extracted = await extractDocketFromImage(full.base64, full.mimeType, false);
+
+            // Auto-rotate sideways/upside-down slips (like Xpressbees POD photos) upright and re-read once!
+            if (extracted.rotationNeededCW && extracted.rotationNeededCW !== 0) {
+                setStatus('<span class="docket-spinner"></span><span>Auto-rotating slip upright &amp; double-checking digits...</span>', 'info');
+                const [rotFull, rotThumb] = await Promise.all([
+                    rotateDataUrl(full.dataUrl, extracted.rotationNeededCW, 2048, 0.92),
+                    rotateDataUrl(thumb.dataUrl, extracted.rotationNeededCW, 220, 0.72)
+                ]);
+                thumb = rotThumb;
+                try {
+                    const pass2 = await extractDocketFromImage(rotFull.base64, rotFull.mimeType, true);
+                    // Prefer pass2 upright values whenever non-empty
+                    extracted = {
+                        ...extracted,
+                        courierName: pass2.courierName || extracted.courierName,
+                        docketNo: pass2.docketNo || extracted.docketNo,
+                        partyName: pass2.partyName || extracted.partyName,
+                        pincode: pass2.pincode || extracted.pincode,
+                        boxCount: pass2.boxCount !== null ? pass2.boxCount : extracted.boxCount,
+                        weightKg: pass2.weightKg !== null ? pass2.weightKg : extracted.weightKg,
+                        invoiceNo: pass2.invoiceNo || extracted.invoiceNo,
+                        date: pass2.date || extracted.date
+                    };
+                } catch (e2) {
+                    console.warn('Upright second pass skipped:', e2);
+                }
+            }
+
             processExtractedDocket(extracted, thumb.dataUrl);
         } catch (err) {
             const msg = String(err?.message || err);
@@ -430,6 +588,8 @@
     }
 
     /* ---------------- Pending Queue Renderer ---------------- */
+    const expandedShowAllIds = new Set();
+
     function buildChip(label, ok, extra) {
         return `<span class="docket-check-chip ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✕'} ${esc(label)}${extra ? ` <small>${esc(extra)}</small>` : ''}</span>`;
     }
@@ -456,9 +616,12 @@
         container.innerHTML = pendingList
             .map((item) => {
                 const match = findMatchResult(item);
-                const sortedOptions = match.candidates.length
-                    ? match.candidates
-                    : allDispatches.slice(0, 20).map((disp) => ({ disp, ev: evaluateMatch(item, disp) }));
+                const showAll = expandedShowAllIds.has(item.id);
+                const sortedOptions = showAll
+                    ? allDispatches
+                          .map((disp) => ({ disp, ev: evaluateMatch(item, disp) }))
+                          .sort((a, b2) => b2.ev.rankScore - a.ev.rankScore)
+                    : (match.candidates.length ? match.candidates : []);
                 const top = sortedOptions[0];
                 const ev = top ? top.ev : { nameOk: false, boxOk: false, weightOk: false, pinOk: false, wtDiffPct: null };
                 const wtExtra = ev.wtDiffPct !== null ? `(${(ev.wtDiffPct * 100).toFixed(1)}%)` : '';
@@ -471,7 +634,13 @@
                               return `<option value="${esc(d.id)}" ${idx === 0 ? 'selected' : ''}>${esc(label)}</option>`;
                           })
                           .join('')
-                    : `<option value="">No outbound dispatches available</option>`;
+                    : `<option value="">No related dispatch found — tap "Show all dispatches"</option>`;
+
+                const scopeLabel = match.candidateScope === 'name_and_pin'
+                    ? 'Matching party & PIN only'
+                    : match.candidateScope === 'name_or_pin'
+                        ? 'Matching party or PIN only'
+                        : 'Closest matches';
 
                 return `
                     <div class="docket-pending-item" data-pending-id="${esc(item.id)}">
@@ -502,7 +671,10 @@
                         </div>
 
                         <div class="docket-match-select-row">
-                            <label class="docket-select-label">Match to dispatch:</label>
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <label class="docket-select-label">Match to dispatch (${esc(showAll ? 'All dispatches' : scopeLabel)}):</label>
+                                <button type="button" data-action="toggle-show-all" data-pending-id="${esc(item.id)}" style="background:none;border:none;padding:0;font-size:0.68rem;font-weight:700;color:var(--text-secondary);text-decoration:underline;cursor:pointer;">${showAll ? 'Related only' : 'Show all dispatches'}</button>
+                            </div>
                             <select class="docket-candidate-select" data-pending-id="${esc(item.id)}">${optionsHtml}</select>
                         </div>
 
@@ -675,6 +847,14 @@
                 if (idx === -1) return;
                 const card = btn.closest('.docket-pending-item');
                 const edited = card ? readEditedFields(card, pendingList[idx]) : pendingList[idx];
+
+                if (action === 'toggle-show-all') {
+                    pendingList[idx] = edited;
+                    if (expandedShowAllIds.has(pid)) expandedShowAllIds.delete(pid);
+                    else expandedShowAllIds.add(pid);
+                    renderPendingQueue();
+                    return;
+                }
 
                 if (action === 'recheck') {
                     const m = findMatchResult(edited);

@@ -378,7 +378,7 @@ exports.extractCourierDocket = onRequest(
       return;
     }
 
-    const { imageBase64, mimeType } = req.body || {};
+    const { imageBase64, mimeType, isSecondPass, knownParties } = req.body || {};
     const cleanB64 = String(imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
     const safeMime = ["image/jpeg", "image/png", "image/webp", "image/heic"].includes(mimeType)
       ? mimeType
@@ -399,20 +399,28 @@ exports.extractCourierDocket = onRequest(
       return;
     }
 
+    const safeParties = Array.isArray(knownParties)
+      ? knownParties.map(p => String(p || "").trim()).filter(Boolean).slice(0, 60)
+      : [];
+    const partyHint = safeParties.length
+      ? `Known receiver shop names for spelling help ONLY (use clean spelling if handwritten name closely matches; otherwise transcribe literally): ${safeParties.join(" | ")}`
+      : "";
+
     const prompt = [
       "You are reading a photo of an Indian courier shipping docket / POD copy / thermal B2B label.",
-      "The photo may be rotated 90 or 180 degrees and may contain handwritten cursive or printed text.",
-      "Carefully read the label and extract ONLY these fields as strict JSON:",
-      "- courierName: courier company name (e.g. XPRESSBEES, DELHIVERY SPOTON, BLUEDART, DTDC, SAFEXPRESS). Empty string if unreadable.",
-      "- docketNo: tracking / AWB / docket number (often printed directly under the barcode). Digits/letters only, no spaces.",
-      "- partyName: receiver / consignee / TO company or shop name (NOT sender/GEONIX).",
-      "- pincode: receiver 6-digit Indian pincode (digits only).",
-      "- boxCount: integer number of boxes / packages (No. of Pkgs / Total Pkgs / BOX / COUNT). null if unreadable.",
-      "- weightKg: numeric actual weight in kg (Actual weight / WT). null if unreadable.",
-      "- invoiceNo: tax invoice / OID number if visible, else empty string.",
-      "- date: booking/dispatch date if visible (DD/MM/YYYY), else empty string.",
-      "Never guess GEONIX as the receiver partyName. Return valid JSON only."
-    ].join("\n");
+      isSecondPass
+        ? "This image has been rotated upright. Read every printed and handwritten character carefully."
+        : "The photo may be rotated 90, 180, or 270 degrees. First determine rotationNeededCW (0, 90, 180, or 270 degrees clockwise) so the courier logo is upright at the top.",
+      "Critical layout rules for XPRESSBEES handwritten POD slips:",
+      "- Receiver (under CONSIGNEE DETAILS) is partyName. NEVER return GEONIX (sender).",
+      "- Pincode (under CONSIGNEE DETAILS) is the 6-digit receiver pincode.",
+      "- Under SHIPMENT DETAILS: Dimensions (cm) is LxBxH (IGNORE for weight). Actual weight (kg) is the rightmost cell DIRECTLY RIGHT of Dimensions — read handwritten digits LITERALLY (e.g. 114, 220, 127). NEVER compute volumetric weight! NEVER confuse Declared Value with weight!",
+      "- Total Pkgs (e.g. 60 BOX) is boxCount (integer only). Barcode number is docketNo.",
+      "Critical layout rules for DELHIVERY SPOTON thermal labels:",
+      "- TO: has partyName and 6-digit pincode. BOX:/COUNT is boxCount. WT: is weightKg. Barcode is docketNo.",
+      partyHint,
+      "Return ONLY valid JSON with keys: rotationNeededCW (0|90|180|270), courierName, docketNo, partyName, pincode, rawBoxText, boxCount, rawWeightText, weightKg, invoiceNo, date."
+    ].filter(Boolean).join("\n");
 
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -429,8 +437,9 @@ exports.extractCourierDocket = onRequest(
             }
           ],
           generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json"
+            temperature: 0,
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingBudget: 512 }
           }
         })
       });
@@ -443,19 +452,28 @@ exports.extractCourierDocket = onRequest(
       }
 
       const data = await apiRes.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find(p => !p.thought && typeof p.text === "string") || parts[parts.length - 1];
+      const rawText = textPart?.text || "{}";
       const parsed = JSON.parse(rawText);
 
+      const wtCandidate = (parsed.weightKg !== null && parsed.weightKg !== undefined && parsed.weightKg !== "")
+        ? parsed.weightKg : parsed.rawWeightText;
+      const boxCandidate = (parsed.boxCount !== null && parsed.boxCount !== undefined && parsed.boxCount !== "")
+        ? parsed.boxCount : parsed.rawBoxText;
+      const rot = parseInt(parsed.rotationNeededCW, 10);
+
       const normalized = {
+        rotationNeededCW: [0, 90, 180, 270].includes(rot) ? rot : 0,
         courierName: String(parsed.courierName || "").trim(),
         docketNo: String(parsed.docketNo || "").replace(/\s+/g, "").trim(),
         partyName: String(parsed.partyName || "").trim(),
         pincode: String(parsed.pincode || "").replace(/\D/g, "").slice(0, 6),
-        boxCount: parsed.boxCount !== null && parsed.boxCount !== undefined && parsed.boxCount !== ""
-          ? parseInt(String(parsed.boxCount).replace(/[^\d]/g, ""), 10) || null
+        boxCount: boxCandidate !== null && boxCandidate !== undefined && boxCandidate !== ""
+          ? parseInt(String(boxCandidate).replace(/[^0-9]/g, ""), 10) || null
           : null,
-        weightKg: parsed.weightKg !== null && parsed.weightKg !== undefined && parsed.weightKg !== ""
-          ? parseFloat(String(parsed.weightKg).replace(/[^\d.]/g, "")) || null
+        weightKg: wtCandidate !== null && wtCandidate !== undefined && wtCandidate !== ""
+          ? parseFloat(String(wtCandidate).replace(/[^0-9.]/g, "")) || null
           : null,
         invoiceNo: String(parsed.invoiceNo || "").trim(),
         date: String(parsed.date || "").trim()
