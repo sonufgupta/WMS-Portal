@@ -122,7 +122,10 @@ a { color: inherit; text-decoration: none; }
 h1, h2, h3, h4 { color: var(--text-primary); line-height: 1.25; letter-spacing: -0.01em; }
 .font-mono { font-family: var(--font-mono); font-size: 0.85rem; }
 
-::selection { background: var(--brand-soft); }
+::selection { background: #1c1917; color: #fafaf9; }
+::-moz-selection { background: #1c1917; color: #fafaf9; }
+[data-theme="dark"] ::selection { background: #f5f5f4; color: #1c1917; }
+[data-theme="dark"] ::-moz-selection { background: #f5f5f4; color: #1c1917; }
 
 /* thin, quiet scrollbars everywhere */
 * { scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
