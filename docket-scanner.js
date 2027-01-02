@@ -479,8 +479,27 @@
         el.innerHTML = msg;
     }
 
+    /* ---------------- Session HD Preview Cache & Drive HD Helper ---------------- */
+    const hdPreviewCache = new Map();
+    function cacheHdPreview(id, dataUrl) {
+        if (!id || !dataUrl) return;
+        hdPreviewCache.set(id, dataUrl);
+        if (hdPreviewCache.size > 25) {
+            const oldestKey = hdPreviewCache.keys().next().value;
+            if (oldestKey) hdPreviewCache.delete(oldestKey);
+        }
+    }
+    function extractDriveFileId(item) {
+        if (item?.driveFileId) return String(item.driveFileId).trim();
+        const url = String(item?.driveUrl || '');
+        const m1 = url.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+        if (m1) return m1[1];
+        const m2 = url.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+        return m2 ? m2[1] : '';
+    }
+
     /* ---------------- Core Processing Flow ---------------- */
-    function processExtractedDocket(docketData, thumbDataUrl, driveMeta) {
+    function processExtractedDocket(docketData, thumbDataUrl, driveMeta, fullDataUrl) {
         const normalized = normalizeExtracted(docketData);
         const match = findMatchResult(normalized);
 
@@ -536,6 +555,7 @@
             driveUrl: driveMeta?.fileUrl || '',
             driveFileId: driveMeta?.fileId || ''
         };
+        if (fullDataUrl) cacheHdPreview(item.id, fullDataUrl);
         savePendingList([...pendingList, item].slice(0, 80));
         setStatus(
             `<span><strong>Moved to Unmatched Pending:</strong> ${esc(pendingReason)}.</span>`,
@@ -601,7 +621,7 @@
                 }
             }
 
-            const result = processExtractedDocket(extracted, thumb.dataUrl, driveMeta);
+            const result = processExtractedDocket(extracted, thumb.dataUrl, driveMeta, uploadSource.dataUrl);
             return result.autoMatched ? 'auto' : 'pending';
         } catch (err) {
             const msg = String(err?.message || err);
@@ -643,6 +663,7 @@
                     driveUrl: driveMeta?.fileUrl || '',
                     driveFileId: driveMeta?.fileId || ''
                 };
+                cacheHdPreview(item.id, full.dataUrl);
                 savePendingList([...pendingList, item].slice(0, 80));
                 if (!isBatch) {
                     setStatus(
@@ -894,11 +915,69 @@
         modal.classList.add('active');
     }
 
-    function openPhotoPreview(src) {
+    function openPhotoPreview(itemOrSrc) {
         const modal = document.getElementById('docketPhotoModal');
         const img = document.getElementById('docketPhotoPreviewImg');
-        if (!modal || !img || !src) return;
-        img.src = src;
+        const note = document.getElementById('docketPhotoQualityNote');
+        const driveLink = document.getElementById('docketPhotoDriveLink');
+        if (!modal || !img || !itemOrSrc) return;
+
+        const isObj = typeof itemOrSrc === 'object';
+        const thumbSrc = isObj ? String(itemOrSrc.thumb || '') : String(itemOrSrc);
+        const itemId = isObj ? String(itemOrSrc.id || '') : '';
+        const driveUrl = isObj ? String(itemOrSrc.driveUrl || '') : '';
+        const fileId = isObj ? extractDriveFileId(itemOrSrc) : '';
+        const sessionHd = itemId ? hdPreviewCache.get(itemId) : '';
+
+        if (driveLink) {
+            if (driveUrl) {
+                driveLink.href = driveUrl;
+                driveLink.style.display = 'inline-flex';
+            } else {
+                driveLink.href = '#';
+                driveLink.style.display = 'none';
+            }
+        }
+
+        // Prevent stale onload/onerror from a previous photo
+        img.onload = null;
+        img.onerror = null;
+
+        if (sessionHd) {
+            img.src = sessionHd;
+            if (note) note.textContent = 'HD Original (instant)';
+        } else if (fileId) {
+            // Show thumb immediately so there's zero blank flash, then swap to Drive HD
+            if (thumbSrc) img.src = thumbSrc;
+            if (note) note.textContent = 'Loading HD photo from Drive…';
+            const urls = [
+                `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`,
+                `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`
+            ];
+            let tryIdx = 0;
+            const tryLoad = () => {
+                if (tryIdx >= urls.length) {
+                    if (note) note.textContent = driveUrl ? 'Preview only — tap "Open in Drive ↗" for HD' : 'Preview only';
+                    return;
+                }
+                const candidate = urls[tryIdx++];
+                const probe = new Image();
+                probe.referrerPolicy = 'no-referrer';
+                probe.onload = () => {
+                    if (modal.classList.contains('active')) {
+                        img.src = candidate;
+                        if (note) note.textContent = 'HD Photo (Google Drive)';
+                    }
+                };
+                probe.onerror = tryLoad;
+                probe.src = candidate;
+            };
+            tryLoad();
+        } else {
+            img.src = thumbSrc;
+            if (note) note.textContent = 'Preview only (connect Drive for HD)';
+        }
+
         modal.classList.add('active');
     }
 
@@ -925,6 +1004,12 @@
                 if (m) m.classList.remove('active');
             });
         });
+        const photoModalEl = document.getElementById('docketPhotoModal');
+        if (photoModalEl) {
+            photoModalEl.addEventListener('click', (e) => {
+                if (e.target === photoModalEl) photoModalEl.classList.remove('active');
+            });
+        }
 
         // Save AI settings
         const saveCfgBtn = document.getElementById('btnSaveDocketAiCfg');
@@ -1002,7 +1087,10 @@
             pendingEl.addEventListener('click', (e) => {
                 const zoom = e.target.closest('[data-action="zoom-thumb"]');
                 if (zoom) {
-                    openPhotoPreview(zoom.getAttribute('src'));
+                    const cardEl = zoom.closest('.docket-pending-item');
+                    const zPid = cardEl?.dataset?.pendingId;
+                    const zItem = zPid ? pendingList.find((x) => x.id === zPid) : null;
+                    openPhotoPreview(zItem || zoom.getAttribute('src'));
                     return;
                 }
                 const btn = e.target.closest('button[data-action]');
@@ -1035,6 +1123,7 @@
 
                 if (action === 'reject') {
                     if (!confirm(`Remove pending docket ${edited.docketNo || ''} without matching?`)) return;
+                    hdPreviewCache.delete(pid);
                     const next = pendingList.filter((x) => x.id !== pid);
                     savePendingList(next, true);
                     setStatus(
@@ -1075,6 +1164,7 @@
                         docketDriveFileId: edited.driveFileId || ''
                     });
                     if (ok) {
+                        hdPreviewCache.delete(pid);
                         const next = pendingList.filter((x) => x.id !== pid);
                         savePendingList(next, true);
                         const tail = next.length
