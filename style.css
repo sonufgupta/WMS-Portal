@@ -3037,3 +3037,58 @@ html, body, .app-container, .main-panel {
     background: rgba(255, 255, 255, 0.2);
     margin: 0 2px;
 }
+
+/* ---------- 15. MOBILE NATIVE SCROLL FIX (ANDROID CHROME / VIVO V70) ---------- */
+/* Prevents the bottom white clipping band caused by locked 100dvh + overflow:hidden
+   wrapping an inner overflow-y:auto section when Chrome's toolbar/picker resizes dvh. */
+@keyframes sectionFadeOnly {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@media (max-width: 900px) {
+    html,
+    body {
+        height: auto !important;
+        min-height: 100% !important;
+        overflow-y: visible !important;
+        overflow-x: clip !important;
+        overscroll-behavior-y: auto;
+    }
+    .app-container,
+    .main-panel {
+        height: auto !important;
+        min-height: 100svh !important;
+        overflow: visible !important;
+    }
+    .app-header {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 50 !important;
+        background: var(--bg-card) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .content-area {
+        overflow: visible !important;
+        flex: 1 0 auto !important;
+        min-height: 0 !important;
+    }
+    .content-section {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+    .content-section.active {
+        padding: 12px 12px calc(36px + env(safe-area-inset-bottom)) 12px !important;
+        animation: sectionFadeOnly 0.16s ease both !important;
+    }
+    .dashboard-card.table-card {
+        overflow: visible !important;
+    }
+    .modal-overlay {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(20, 20, 19, 0.56) !important;
+    }
+}
+
