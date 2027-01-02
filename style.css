@@ -2738,5 +2738,59 @@ html, body, .app-container, .main-panel {
     color: var(--accent-emerald);
 }
 
+/* Compact Scanner Bar (Upload Photos + Pending + Drive Connected + AI Setup) */
+.docket-compact-card {
+    padding: 12px 14px !important;
+    gap: 10px !important;
+}
+.docket-compact-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    width: 100%;
+}
+.docket-btn-upload {
+    min-height: 38px !important;
+    padding: 7px 14px !important;
+    font-size: 0.82rem !important;
+    flex: 0 0 auto;
+}
+.docket-compact-pills {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+@media (max-width: 640px) {
+    .docket-compact-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .docket-btn-upload {
+        width: 100%;
+        justify-content: center;
+    }
+    .docket-compact-pills {
+        margin-left: 0;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .docket-compact-pills > * {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+        font-size: 0.71rem !important;
+    }
+}
+
+
 
 

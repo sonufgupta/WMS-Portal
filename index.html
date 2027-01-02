@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02c">
+    <link rel="stylesheet" href="style.css?v=2027-01-02e">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -635,41 +635,21 @@
                             </div>
                         </div>
 
-                        <!-- Courier Docket AI Camera Scanner (Outbound History) -->
-                        <div class="dashboard-card docket-scanner-card" id="docketScannerCard">
-                            <div class="docket-card-head">
-                                <div class="docket-title-wrap">
-                                    <div class="docket-cam-icon" aria-hidden="true">
-                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
-                                            <circle cx="12" cy="13" r="3.5"/>
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <h3>Courier Docket Scanner</h3>
-                                        <p>4-way match: Name · Boxes · Weight (±5%) · PIN</p>
-                                    </div>
-                                </div>
-                                <div class="docket-head-right" style="flex-wrap:wrap;">
+                        <!-- Courier Docket Upload & Drive Backup Bar (Outbound History) -->
+                        <div class="dashboard-card docket-scanner-card docket-compact-card" id="docketScannerCard">
+                            <input type="file" id="docketGalleryInput" accept="image/*" multiple style="display:none;">
+                            <div class="docket-compact-bar">
+                                <button type="button" class="btn-primary docket-btn-upload" id="btnDocketGallery">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                                    </svg>
+                                    <span>Upload Photos</span>
+                                </button>
+                                <div class="docket-compact-pills">
                                     <span class="docket-pending-badge" id="docketPendingCount">Pending: 0</span>
                                     <button type="button" class="btn-secondary btn-sm" id="docketDriveStatusPill" title="Connect Google Drive for free docket photo backup">Drive Setup</button>
                                     <button type="button" class="btn-secondary btn-sm" id="btnDocketAiSetup" title="Configure Gemini Vision AI">AI Setup</button>
                                 </div>
-                            </div>
-
-                            <input type="file" id="docketCameraInput" accept="image/*" capture="environment" style="display:none;">
-                            <input type="file" id="docketGalleryInput" accept="image/*" multiple style="display:none;">
-
-                            <div class="docket-action-row">
-                                <button type="button" class="btn-primary docket-btn-cam" id="btnDocketCamera">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
-                                        <circle cx="12" cy="13" r="3.5"/>
-                                    </svg>
-                                    <span>Capture Docket</span>
-                                </button>
-                                <button type="button" class="btn-secondary" id="btnDocketGallery">Upload Photos</button>
-                                <button type="button" class="btn-secondary" id="btnDocketManual">Manual Entry</button>
                             </div>
 
                             <div class="docket-status-bar" id="docketScanStatus" style="display:none;"></div>
@@ -1767,7 +1747,7 @@
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-drive.js?v=2027-01-02a" defer></script>
-    <script src="docket-scanner.js?v=2027-01-02d" defer></script>
+    <script src="docket-scanner.js?v=2027-01-02e" defer></script>
     <script src="card-docket-wizard.js?v=2027-01-02b" defer></script>
 
     <!-- Cloud Email Configuration -->

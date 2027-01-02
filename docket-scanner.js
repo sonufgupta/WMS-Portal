@@ -593,17 +593,54 @@
         } catch (err) {
             const msg = String(err?.message || err);
             console.warn('Docket AI extract failed:', msg);
-            if (!isBatch) {
-                if (/Failed to fetch|NetworkError|404|CORS|GEMINI_API_KEY|NO_AUTH_TOKEN|500|403/i.test(msg)) {
-                    setStatus(
-                        `<span>AI extraction isn't active yet (${esc(msg.slice(0, 90))}). Tap <strong>AI Setup</strong> to connect Cloud Function / Free Gemini Key, or use <strong>Manual</strong>.</span>`,
-                        'bad'
-                    );
-                    openManualModal({}, thumb ? thumb.dataUrl : '');
-                } else {
-                    setStatus(`<span><strong>Scan failed:</strong> ${esc(msg.slice(0, 140))} — you can enter details manually below.</span>`, 'bad');
-                    openManualModal({}, thumb ? thumb.dataUrl : '');
+            // Still back up photo to Google Drive even if Gemini AI is busy/rate-limited!
+            let driveMeta = null;
+            if (full && window.__wmsDriveUpload && window.__wmsDriveUpload.isConfigured()) {
+                try {
+                    setStatus(`<span class="docket-spinner"></span><span>${progressPrefix}AI busy — saving photo to Google Drive...</span>`, 'info');
+                    const up = await window.__wmsDriveUpload.uploadDocketPhoto({
+                        base64: full.base64,
+                        mimeType: full.mimeType,
+                        shopName: 'UNREAD_DOCKET',
+                        invoiceNo: '',
+                        docketNo: String(Date.now())
+                    });
+                    if (up && up.ok) driveMeta = up;
+                } catch (upErr) {
+                    console.warn('Fallback Drive upload failed:', upErr);
                 }
+            }
+            if (full) {
+                const reasonText = /429|quota|demand|RESOURCE_EXHAUSTED/i.test(msg)
+                    ? 'AI busy / high demand — fill details & tap Yes/No'
+                    : `AI unread (${msg.slice(0, 60)}) — fill details & tap Yes/No`;
+                const item = {
+                    id: `dkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    createdAt: Date.now(),
+                    courierName: '',
+                    docketNo: '',
+                    partyName: '',
+                    pincode: '',
+                    boxCount: null,
+                    weightKg: null,
+                    invoiceNo: '',
+                    date: '',
+                    reason: reasonText,
+                    thumb: thumb ? thumb.dataUrl : '',
+                    driveUrl: driveMeta?.fileUrl || '',
+                    driveFileId: driveMeta?.fileId || ''
+                };
+                savePendingList([...pendingList, item].slice(0, 80));
+                if (!isBatch) {
+                    setStatus(
+                        `<span>${esc(reasonText)}${driveMeta?.fileUrl ? ' · <strong>Saved to Drive</strong>' : ''}</span>`,
+                        'warn'
+                    );
+                }
+                return 'pending';
+            }
+            if (!isBatch) {
+                setStatus(`<span><strong>Upload failed:</strong> ${esc(msg.slice(0, 120))}</span>`, 'bad');
             }
             return 'failed';
         }
