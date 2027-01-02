@@ -2840,10 +2840,10 @@ html, body, .app-container, .main-panel {
     color: var(--accent-emerald);
 }
 
-/* Compact Scanner Bar (Capture + Upload Photos + Pending + Drive Connected + AI Setup) */
+/* Compact Outbound Bar (Pending Count + Drive Status) */
 .docket-compact-card {
-    padding: 12px 14px !important;
-    gap: 10px !important;
+    padding: 10px 12px !important;
+    gap: 8px !important;
 }
 .docket-compact-bar {
     display: flex;
@@ -2853,65 +2853,135 @@ html, body, .app-container, .main-panel {
     flex-wrap: wrap;
     width: 100%;
 }
-.docket-compact-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-}
-.docket-btn-upload,
-.docket-btn-capture {
-    min-height: 38px !important;
-    padding: 7px 14px !important;
-    font-size: 0.82rem !important;
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-}
 .docket-compact-pills {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     flex-wrap: wrap;
-    margin-left: auto;
+    width: 100%;
+    justify-content: flex-end;
+}
+.docket-compact-pills > * {
+    min-height: 36px;
 }
 @media (max-width: 640px) {
-    .docket-compact-bar {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-    }
-    .docket-compact-actions {
+    .docket-compact-pills {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
         width: 100%;
-    }
-    .docket-btn-upload,
-    .docket-btn-capture {
-        width: 100%;
-        justify-content: center;
-        padding: 8px 10px !important;
-        font-size: 0.8rem !important;
-    }
-    .docket-compact-pills {
-        margin-left: 0;
-        width: 100%;
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
+        justify-content: stretch;
     }
     .docket-compact-pills > * {
         width: 100%;
         justify-content: center;
         text-align: center;
-        padding-left: 6px !important;
-        padding-right: 6px !important;
-        font-size: 0.71rem !important;
+        font-size: 0.78rem !important;
+        padding: 8px 10px !important;
     }
+}
+/* Pending Outbound Dispatch Cards Queue Modal */
+.pend-summary-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-color);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+.pend-card-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    transition: border-color 0.14s ease;
+}
+.pend-card-row:hover {
+    border-color: var(--brand);
+}
+.pend-card-info {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.pend-card-shop {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pend-card-meta {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pend-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 2px;
+}
+.pend-tag {
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 99px;
+    letter-spacing: 0.01em;
+}
+.pend-tag.miss-docket {
+    background: var(--accent-rose-glow);
+    color: var(--accent-rose);
+    border: 1px solid rgba(190, 18, 60, 0.25);
+}
+.pend-tag.miss-photo {
+    background: var(--accent-amber-glow);
+    color: var(--accent-amber);
+    border: 1px solid rgba(161, 98, 7, 0.3);
+}
+.pend-tag.uploading {
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    font-family: var(--font-mono);
+}
+.pend-row-btn {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    border: none;
+    background: var(--brand);
+    color: var(--accent-fg);
+}
+.pend-row-btn.is-photo {
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    border: 1.5px solid var(--border-color);
+}
+.pend-row-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 /* Multi-Shot Live Camera Capture Modal */
 #docketMultiCamModal {

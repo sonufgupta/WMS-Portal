@@ -243,6 +243,14 @@
         document.getElementById('docketDriveStatusPill')?.addEventListener('click', openDriveSetupModal);
         document.getElementById('cdwOpenDriveSetupLink')?.addEventListener('click', openDriveSetupModal);
 
+        const driveModal = document.getElementById('docketDriveConfigModal');
+        document.querySelectorAll('[data-close-docket-modal="docketDriveConfigModal"]').forEach((btn) => {
+            btn.addEventListener('click', () => driveModal?.classList.remove('active'));
+        });
+        driveModal?.addEventListener('click', (e) => {
+            if (e.target === driveModal) driveModal.classList.remove('active');
+        });
+
         document.getElementById('btnSaveDocketDriveCfg')?.addEventListener('click', async () => {
             const url = (document.getElementById('dktDriveWebAppUrl')?.value || '').trim();
             const secret = (document.getElementById('dktDriveSecret')?.value || '').trim();

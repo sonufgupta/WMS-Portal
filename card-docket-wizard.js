@@ -458,7 +458,7 @@
         activeDispatch = null;
     }
 
-    async function openWizardForDispatch(logId) {
+    async function openWizardForDispatch(logId, initialStep) {
         const b = bridge();
         if (!b) return;
         const disp = b.getOutboundSummaries().find((d) => String(d.id) === String(logId));
@@ -467,8 +467,9 @@
             return;
         }
         activeDispatch = disp;
+        const startStep = Number.isInteger(initialStep) && initialStep >= 1 && initialStep <= 5 ? initialStep : 1;
         wizardState = {
-            step: 1,
+            step: startStep,
             docketNo: disp.docketNo || '',
             courierName: disp.docketCourier || '',
             boxCount: disp.docketBoxes ? String(disp.docketBoxes) : '',
@@ -487,7 +488,7 @@
 
         const modal = document.getElementById('cardDocketWizardModal');
         if (modal) modal.classList.add('active');
-        await goToStep(1);
+        await goToStep(startStep);
     }
 
     const RING_RADIUS = 10;
@@ -577,21 +578,25 @@
                 }
                 cardUploads.set(key, { pct: 100, state: 'done', msg: '', payload: null, meta });
                 paintUploadSlot(key);
+                refreshPendingCountAndModal();
                 setTimeout(() => {
                     const cur = cardUploads.get(key);
                     if (cur && cur.state === 'done') {
                         cardUploads.delete(key);
                         paintUploadSlot(key);
+                        refreshPendingCountAndModal();
                     }
                 }, 1800);
             } else {
                 const errMsg = (up && up.error) || 'Drive upload failed.';
                 cardUploads.set(key, { pct: 0, state: 'error', msg: errMsg, payload, meta });
                 paintUploadSlot(key);
+                refreshPendingCountAndModal();
             }
         } catch (err) {
             cardUploads.set(key, { pct: 0, state: 'error', msg: String(err?.message || err), payload, meta });
             paintUploadSlot(key);
+            refreshPendingCountAndModal();
         }
     }
 
@@ -836,9 +841,137 @@
                 runBackgroundCardUpload(key, entry.payload, entry.meta);
             }
         });
+
+        // Pending Outbound Cards modal trigger & close
+        const pendBtn = document.getElementById('docketPendingCount');
+        const pendModal = document.getElementById('docketPendingModal');
+        if (pendBtn && pendModal) {
+            pendBtn.addEventListener('click', openPendingModal);
+            pendModal.addEventListener('click', (e) => {
+                if (e.target === pendModal) pendModal.classList.remove('active');
+            });
+        }
+        document.querySelectorAll('[data-close-docket-modal="docketPendingModal"]').forEach((btn) => {
+            btn.addEventListener('click', () => pendModal?.classList.remove('active'));
+        });
+        document.getElementById('docketPendingList')?.addEventListener('click', (e) => {
+            const actionBtn = e.target.closest('[data-open-pending-card]');
+            if (!actionBtn) return;
+            const logId = actionBtn.dataset.openPendingCard;
+            const step = parseInt(actionBtn.dataset.startStep || '1', 10) || 1;
+            if (!logId) return;
+            pendModal?.classList.remove('active');
+            openWizardForDispatch(logId, step);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && pendModal?.classList.contains('active')) {
+                pendModal.classList.remove('active');
+            }
+        });
+    }
+
+    /* ---------------- Pending Outbound Cards (Missing Docket or Photo) ---------------- */
+    function isValidDriveUrl(url) {
+        return /^https:\/\/drive\.google\.com\//i.test(String(url || '').trim());
+    }
+
+    function getPendingDispatches() {
+        const b = bridge();
+        if (!b || !b.getOutboundSummaries) return [];
+        return b.getOutboundSummaries()
+            .map((disp) => {
+                const key = String(disp.id || '');
+                const up = cardUploads.get(key) || null;
+                const isUploading = Boolean(up && up.state === 'uploading');
+                const missingDocket = !String(disp.docketNo || '').trim();
+                const missingPhoto = !isValidDriveUrl(disp.docketDriveUrl);
+                return { disp, missingDocket, missingPhoto, isUploading, up };
+            })
+            .filter((x) => x.missingDocket || x.missingPhoto);
+    }
+
+    function refreshPendingCountAndModal() {
+        const pending = getPendingDispatches();
+        const badge = document.getElementById('docketPendingCount');
+        const modal = document.getElementById('docketPendingModal');
+        const title = document.getElementById('docketPendingModalTitle');
+        const listEl = document.getElementById('docketPendingList');
+
+        if (badge) {
+            badge.textContent = `Pending: ${pending.length}`;
+            badge.classList.toggle('has-items', pending.length > 0);
+        }
+        if (title) {
+            title.textContent = pending.length
+                ? `Pending Dockets (${pending.length})`
+                : 'Pending Dockets';
+        }
+        if (!listEl) return;
+
+        if (!pending.length) {
+            listEl.innerHTML = '';
+            listEl.style.display = 'none';
+            if (modal) modal.classList.remove('active');
+            return;
+        }
+
+        const nextReady = pending.find((x) => !x.isUploading) || null;
+        const nextStep = nextReady ? (nextReady.missingDocket ? 1 : 5) : 1;
+
+        const stripHtml =
+            `<div class="pend-summary-strip">` +
+            `<span>${pending.length} card${pending.length === 1 ? '' : 's'} missing docket or photo</span>` +
+            (nextReady
+                ? `<button type="button" class="pend-row-btn" data-open-pending-card="${esc(nextReady.disp.id)}" data-start-step="${nextStep}">Next Card →</button>`
+                : `<span>Uploading…</span>`) +
+            `</div>`;
+
+        const rowsHtml = pending
+            .map(({ disp, missingDocket, missingPhoto, isUploading, up }) => {
+                const tags = [];
+                if (missingDocket) tags.push(`<span class="pend-tag miss-docket">No Docket</span>`);
+                if (isUploading) tags.push(`<span class="pend-tag uploading">Uploading ${Math.round(up.pct || 0)}%</span>`);
+                else if (missingPhoto) tags.push(`<span class="pend-tag miss-photo">No Photo</span>`);
+
+                const targetStep = missingDocket ? 1 : 5;
+                const btnLabel = isUploading
+                    ? 'Uploading…'
+                    : (missingDocket ? 'Scan Docket →' : 'Add Photo →');
+                const btnCls = missingDocket ? 'pend-row-btn' : 'pend-row-btn is-photo';
+
+                return (
+                    `<div class="pend-card-row">` +
+                    `<div class="pend-card-info">` +
+                    `<div class="pend-card-shop">${esc(disp.shopName || 'Outbound Dispatch')}</div>` +
+                    `<div class="pend-card-meta">${esc(disp.invoiceNo || '')}${disp.pincode ? ` · PIN ${esc(disp.pincode)}` : ''}${disp.totalBoxes ? ` · ${disp.totalBoxes} box` : ''}</div>` +
+                    `<div class="pend-card-tags">${tags.join('')}</div>` +
+                    `</div>` +
+                    `<button type="button" class="${btnCls}" data-open-pending-card="${esc(disp.id)}" data-start-step="${targetStep}" ${isUploading ? 'disabled' : ''}>${btnLabel}</button>` +
+                    `</div>`
+                );
+            })
+            .join('');
+
+        listEl.style.display = 'flex';
+        listEl.innerHTML = stripHtml + rowsHtml;
+    }
+
+    function openPendingModal() {
+        const pending = getPendingDispatches();
+        if (!pending.length) {
+            alert('All outbound cards already have a docket number and photo!');
+            return;
+        }
+        refreshPendingCountAndModal();
+        document.getElementById('docketPendingModal')?.classList.add('active');
     }
 
     window.__wmsOpenCardDocketWizard = openWizardForDispatch;
+    window.__wmsPendingRefresh = refreshPendingCountAndModal;
+    window.__wmsDocketOnAuthReady = refreshPendingCountAndModal;
 
-    document.addEventListener('DOMContentLoaded', bindEvents);
+    document.addEventListener('DOMContentLoaded', () => {
+        bindEvents();
+        refreshPendingCountAndModal();
+    });
 })();

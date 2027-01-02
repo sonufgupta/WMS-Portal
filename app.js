@@ -6423,6 +6423,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const todayOutboundWeightEl = document.getElementById('todayOutboundWeight');
         if (todayOutboundBoxesEl) todayOutboundBoxesEl.textContent = todayBoxesSum;
         if (todayOutboundWeightEl) todayOutboundWeightEl.textContent = `${todayWeightSum.toFixed(3)} kg`;
+        if (window.__wmsPendingRefresh) window.__wmsPendingRefresh();
     }
 
     function buildOutboundWorkbook(log) {
