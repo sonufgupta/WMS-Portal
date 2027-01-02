@@ -41,7 +41,9 @@
         docketNo: '',
         courierName: '',
         boxCount: '',
-        weightKg: ''
+        weightKg: '',
+        boxesConfirmedVal: null,
+        weightConfirmedVal: null
     };
 
     let scanner = null;
@@ -331,12 +333,28 @@
     function updateWeightHint() {
         const hint = document.getElementById('cdwWeightMatchHint');
         const inp = document.getElementById('cdwWeightInput');
+        const okBtn = document.getElementById('cdwWeightConfirmOkBtn');
+        const nextBtn = document.getElementById('cdwStep4NextBtn');
         if (!hint || !activeDispatch) return;
         const val = parseFloat(inp?.value || '');
         const ord = activeDispatch.totalWeight || 0;
+
+        // Reset lock if value changed to a different number than what was confirmed
+        if (wizardState.weightConfirmedVal === null || !Number.isFinite(val) || Math.abs(wizardState.weightConfirmedVal - val) > 1e-6) {
+            wizardState.weightConfirmedVal = null;
+        }
+
+        const setNextBlocked = (blocked) => {
+            if (!nextBtn) return;
+            nextBtn.disabled = blocked;
+            nextBtn.classList.toggle('is-blocked', blocked);
+        };
+
         if (!Number.isFinite(val) || val <= 0) {
             hint.textContent = ord > 0 ? `Order weight: ${ord.toFixed(1)} kg (±5% OK)` : '';
             hint.className = 'cdw-match-hint';
+            if (okBtn) okBtn.style.display = 'none';
+            setNextBlocked(false);
             return;
         }
         if (ord > 0) {
@@ -344,13 +362,24 @@
             if (diffPct <= 5) {
                 hint.textContent = `✓ Matches order (${diffPct.toFixed(1)}% diff ≤ 5%)`;
                 hint.className = 'cdw-match-hint ok';
-            } else {
-                hint.textContent = `Note: ${diffPct.toFixed(1)}% diff vs order (${ord.toFixed(1)} kg)`;
+                if (okBtn) okBtn.style.display = 'none';
+                setNextBlocked(false);
+            } else if (wizardState.weightConfirmedVal !== null && Math.abs(wizardState.weightConfirmedVal - val) <= 1e-6) {
+                hint.textContent = `✓ Mismatch confirmed (${val} vs ${ord.toFixed(1)} kg · ${diffPct.toFixed(1)}%)`;
                 hint.className = 'cdw-match-hint warn';
+                if (okBtn) okBtn.style.display = 'none';
+                setNextBlocked(false);
+            } else {
+                hint.textContent = `Order shows ${ord.toFixed(1)} kg (${diffPct.toFixed(1)}% diff) — tap OK to allow`;
+                hint.className = 'cdw-match-hint err';
+                if (okBtn) okBtn.style.display = 'inline-flex';
+                setNextBlocked(true);
             }
         } else {
             hint.textContent = '';
             hint.className = 'cdw-match-hint';
+            if (okBtn) okBtn.style.display = 'none';
+            setNextBlocked(false);
         }
     }
 
@@ -448,6 +477,7 @@
             boxCount: disp.docketBoxes ? String(disp.docketBoxes) : '',
             weightKg: disp.docketWeightKg ? String(disp.docketWeightKg) : '',
             boxesConfirmedVal: null,
+            weightConfirmedVal: null,
             photoDataUrl: '',
             photoBase64: '',
             photoMime: 'image/jpeg'
@@ -628,8 +658,14 @@
             }
         });
 
-        // Step 4: Weight ONLY -> Next to Step 5 (Photo Upload)
+        // Step 4: Weight ONLY + Mismatch OK confirmation lock -> Next to Step 5 (Photo Upload)
         document.getElementById('cdwWeightInput')?.addEventListener('input', updateWeightHint);
+        document.getElementById('cdwWeightConfirmOkBtn')?.addEventListener('click', () => {
+            const wtVal = parseFloat(document.getElementById('cdwWeightInput')?.value || '');
+            if (!Number.isFinite(wtVal) || wtVal <= 0) return;
+            wizardState.weightConfirmedVal = wtVal;
+            updateWeightHint();
+        });
         document.getElementById('cdwUseOrderWeightBtn')?.addEventListener('click', (e) => {
             const inp = document.getElementById('cdwWeightInput');
             if (inp) {
@@ -645,13 +681,23 @@
                 document.getElementById('cdwWeightInput')?.focus();
                 return;
             }
+            const ord = activeDispatch?.totalWeight || 0;
+            if (ord > 0) {
+                const diffPct = (Math.abs(wtVal - ord) / ord) * 100;
+                const confirmed = wizardState.weightConfirmedVal !== null && Math.abs(wizardState.weightConfirmedVal - wtVal) <= 1e-6;
+                if (diffPct > 5 && !confirmed) {
+                    updateWeightHint();
+                    return;
+                }
+            }
             wizardState.weightKg = String(wtVal);
             goToStep(5);
         });
         document.getElementById('cdwWeightInput')?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                document.getElementById('cdwStep4NextBtn')?.click();
+                const btn = document.getElementById('cdwStep4NextBtn');
+                if (btn && !btn.disabled) btn.click();
             }
         });
 

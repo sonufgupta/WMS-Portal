@@ -2634,6 +2634,9 @@ html, body, .app-container, .main-panel {
 .cdw-match-hint.warn { color: var(--accent-amber); }
 .cdw-match-hint.err { color: var(--accent-rose); font-weight: 700; }
 .cdw-ok-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 32px;
     padding: 4px 14px;
     border-radius: 8px;
@@ -2642,6 +2645,7 @@ html, body, .app-container, .main-panel {
     color: var(--accent-rose);
     font-size: 0.76rem;
     font-weight: 800;
+    line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
     transition: all 0.14s ease;
@@ -2687,7 +2691,10 @@ html, body, .app-container, .main-panel {
 .cdw-footer-btns > .cdw-btn-save { flex: 1; }
 #cdwStep3NextBtn.is-blocked,
 #cdwStep3NextBtn.is-blocked:hover,
-#cdwStep3NextBtn.is-blocked:disabled {
+#cdwStep3NextBtn.is-blocked:disabled,
+#cdwStep4NextBtn.is-blocked,
+#cdwStep4NextBtn.is-blocked:hover,
+#cdwStep4NextBtn.is-blocked:disabled {
     background: var(--accent-rose) !important;
     border-color: var(--accent-rose) !important;
     color: #ffffff !important;
@@ -2697,7 +2704,10 @@ html, body, .app-container, .main-panel {
 }
 [data-theme="dark"] #cdwStep3NextBtn.is-blocked,
 [data-theme="dark"] #cdwStep3NextBtn.is-blocked:hover,
-[data-theme="dark"] #cdwStep3NextBtn.is-blocked:disabled {
+[data-theme="dark"] #cdwStep3NextBtn.is-blocked:disabled,
+[data-theme="dark"] #cdwStep4NextBtn.is-blocked,
+[data-theme="dark"] #cdwStep4NextBtn.is-blocked:hover,
+[data-theme="dark"] #cdwStep4NextBtn.is-blocked:disabled {
     color: #141413 !important;
 }
 .cdw-btn-save {

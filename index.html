@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02f">
+    <link rel="stylesheet" href="style.css?v=2027-01-02g">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -1748,7 +1748,7 @@
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-drive.js?v=2027-01-02a" defer></script>
     <script src="docket-scanner.js?v=2027-01-02e" defer></script>
-    <script src="card-docket-wizard.js?v=2027-01-02c" defer></script>
+    <script src="card-docket-wizard.js?v=2027-01-02d" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">
@@ -1924,6 +1924,7 @@
                 <input type="number" id="cdwWeightInput" class="cdw-big-input" inputmode="decimal" step="0.1" min="0" placeholder="kg">
                 <div class="cdw-hint-row">
                     <span class="cdw-match-hint" id="cdwWeightMatchHint"></span>
+                    <button type="button" class="cdw-ok-btn" id="cdwWeightConfirmOkBtn" style="display:none;">OK</button>
                 </div>
                 <button type="button" class="cdw-use-chip" id="cdwUseOrderWeightBtn" style="display:none;"></button>
                 <div class="cdw-footer-btns">
