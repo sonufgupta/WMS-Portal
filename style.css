@@ -2516,11 +2516,19 @@ html, body, .app-container, .main-panel {
 }
 .cdw-step-dot.done { background: var(--accent-emerald); border-color: var(--accent-emerald); }
 .cdw-step-dot.active { background: var(--brand); border-color: var(--brand); }
+.cdw-step-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
 .cdw-step-title {
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     font-weight: 800;
     color: var(--text-primary);
     margin: 0;
+    min-width: 0;
 }
 .cdw-step-pane { display: none; flex-direction: column; gap: 11px; }
 .cdw-step-pane.active { display: flex; }
@@ -2658,19 +2666,23 @@ html, body, .app-container, .main-panel {
     color: #141413;
 }
 .cdw-use-chip {
-    width: 100%;
-    min-height: 40px;
-    padding: 8px 14px;
-    border-radius: 10px;
+    width: auto;
+    min-height: 30px;
+    padding: 5px 10px;
+    border-radius: 99px;
     border: 1.5px solid var(--border-color);
     background: var(--bg-soft);
     color: var(--text-primary);
-    font-size: 0.82rem;
+    font-size: 0.72rem;
     font-weight: 700;
+    line-height: 1.1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-left: auto;
     cursor: pointer;
     transition: all 0.14s ease;
 }

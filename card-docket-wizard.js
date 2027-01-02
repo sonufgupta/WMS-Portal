@@ -388,6 +388,11 @@
         wizardState.step = stepNum;
         updateStepHeader();
 
+        const boxesChip = document.getElementById('cdwUseOrderBoxesBtn');
+        const weightChip = document.getElementById('cdwUseOrderWeightBtn');
+        if (boxesChip) boxesChip.style.display = 'none';
+        if (weightChip) weightChip.style.display = 'none';
+
         if (stepNum === 1) {
             const inp = document.getElementById('cdwManualDocket');
             if (inp) inp.value = wizardState.docketNo || '';
@@ -396,38 +401,30 @@
             renderCourierCards();
         } else if (stepNum === 3) {
             const inp = document.getElementById('cdwBoxesInput');
-            const chip = document.getElementById('cdwUseOrderBoxesBtn');
             const ord = activeDispatch?.totalBoxes || 0;
             if (inp) {
                 inp.value = wizardState.boxCount || '';
                 setTimeout(() => inp.focus(), 100);
             }
-            if (chip) {
-                if (ord > 0) {
-                    chip.style.display = 'inline-flex';
-                    chip.textContent = `↺ Same as order (${ord} box${ord === 1 ? '' : 'es'})`;
-                    chip.dataset.val = String(ord);
-                } else {
-                    chip.style.display = 'none';
-                }
+            if (boxesChip && ord > 0) {
+                boxesChip.style.display = 'inline-flex';
+                boxesChip.textContent = `↺ Same as order (${ord})`;
+                boxesChip.title = `Fill order box count (${ord} box${ord === 1 ? '' : 'es'})`;
+                boxesChip.dataset.val = String(ord);
             }
             updateBoxesHint();
         } else if (stepNum === 4) {
             const inp = document.getElementById('cdwWeightInput');
-            const chip = document.getElementById('cdwUseOrderWeightBtn');
             const ord = activeDispatch?.totalWeight || 0;
             if (inp) {
                 inp.value = wizardState.weightKg || '';
                 setTimeout(() => inp.focus(), 100);
             }
-            if (chip) {
-                if (ord > 0) {
-                    chip.style.display = 'inline-flex';
-                    chip.textContent = `↺ Same as order (${ord.toFixed(1)} kg)`;
-                    chip.dataset.val = ord.toFixed(1);
-                } else {
-                    chip.style.display = 'none';
-                }
+            if (weightChip && ord > 0) {
+                weightChip.style.display = 'inline-flex';
+                weightChip.textContent = `↺ Same as order (${ord.toFixed(1)} kg)`;
+                weightChip.title = `Fill order weight (${ord.toFixed(1)} kg)`;
+                weightChip.dataset.val = ord.toFixed(1);
             }
             updateWeightHint();
         } else if (stepNum === 5) {

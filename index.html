@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02g">
+    <link rel="stylesheet" href="style.css?v=2027-01-02h">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -1748,7 +1748,7 @@
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-drive.js?v=2027-01-02a" defer></script>
     <script src="docket-scanner.js?v=2027-01-02e" defer></script>
-    <script src="card-docket-wizard.js?v=2027-01-02d" defer></script>
+    <script src="card-docket-wizard.js?v=2027-01-02e" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">
@@ -1876,7 +1876,11 @@
                 <div class="cdw-step-dot" data-step-dot="5"></div>
             </div>
 
-            <p class="cdw-step-title" id="cdwStepTitle">Step 1/5 · Scan Docket Barcode</p>
+            <div class="cdw-step-title-row">
+                <p class="cdw-step-title" id="cdwStepTitle">Step 1/5 · Scan Docket Barcode</p>
+                <button type="button" class="cdw-use-chip" id="cdwUseOrderBoxesBtn" style="display:none;"></button>
+                <button type="button" class="cdw-use-chip" id="cdwUseOrderWeightBtn" style="display:none;"></button>
+            </div>
 
             <!-- Step 1: Camera Barcode Scan -->
             <div class="cdw-step-pane active" data-step-pane="1">
@@ -1911,7 +1915,6 @@
                     <span class="cdw-match-hint" id="cdwBoxesMatchHint"></span>
                     <button type="button" class="cdw-ok-btn" id="cdwBoxesConfirmOkBtn" style="display:none;">OK</button>
                 </div>
-                <button type="button" class="cdw-use-chip" id="cdwUseOrderBoxesBtn" style="display:none;"></button>
                 <div class="cdw-footer-btns">
                     <button type="button" class="btn-secondary" data-cdw-back="2">← Back</button>
                     <button type="button" class="btn-primary" id="cdwStep3NextBtn">Next →</button>
@@ -1926,7 +1929,6 @@
                     <span class="cdw-match-hint" id="cdwWeightMatchHint"></span>
                     <button type="button" class="cdw-ok-btn" id="cdwWeightConfirmOkBtn" style="display:none;">OK</button>
                 </div>
-                <button type="button" class="cdw-use-chip" id="cdwUseOrderWeightBtn" style="display:none;"></button>
                 <div class="cdw-footer-btns">
                     <button type="button" class="btn-secondary" data-cdw-back="3">← Back</button>
                     <button type="button" class="btn-primary" id="cdwStep4NextBtn">Next →</button>
