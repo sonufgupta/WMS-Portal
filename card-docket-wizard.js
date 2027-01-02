@@ -1,0 +1,534 @@
+/**
+ * Geonix WMS — 4-Step Card Docket Barcode Wizard (card-docket-wizard.js)
+ * Zero AI, zero rate limits, instant & reliable on Vivo V70 / Android / Desktop.
+ *
+ * Flow triggered by the camera button on any Outbound History dispatch card:
+ *   Step 1: Live Camera Barcode Scan (or manual fallback) -> captures Docket #
+ *   Step 2: Select Courier Logo (XPRESSBEES / DELHIVERY / BLUE DART)
+ *   Step 3: Enter Box Count (shows Order Boxes hint + 1-tap "Use" chip)
+ *   Step 4: Enter Weight (kg) (shows Order Weight ±5% check + 1-tap "Use" chip) -> Save & Close
+ */
+(function () {
+    'use strict';
+
+    const COURIERS = [
+        {
+            id: 'XPRESSBEES',
+            label: 'XPRESSBEES',
+            sub: 'Surface / Air POD',
+            accent: '#ea580c',
+            logoSvg: `<svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#1c1917"/><path d="M9 11l6 7-6 7h4.5l6-7-6-7H9z" fill="#f97316"/><path d="M17.5 11l6 7-6 7H22l6-7-6-7h-4.5z" fill="#fb923c"/></svg>`
+        },
+        {
+            id: 'DELHIVERY',
+            label: 'DELHIVERY',
+            sub: 'Spoton / Surface',
+            accent: '#dc2626',
+            logoSvg: `<svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#111111"/><path d="M10 10h8.5c5 0 8 3 8 8s-3 8-8 8H10V10zm4.2 3.8v8.4h4.1c2.5 0 4-1.6 4-4.2s-1.5-4.2-4-4.2h-4.1z" fill="#ef4444"/></svg>`
+        },
+        {
+            id: 'BLUE DART',
+            label: 'BLUE DART',
+            sub: 'Air / Dart Apex',
+            accent: '#1d4ed8',
+            logoSvg: `<svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#1e3a8a"/><path d="M7 22l12-10 4 4-9 6h15l-4 4H7v-4z" fill="#60a5fa"/><path d="M19 12l10-3-6 7-4-4z" fill="#34d399"/></svg>`
+        }
+    ];
+
+    let activeDispatch = null;
+    let wizardState = {
+        step: 1,
+        docketNo: '',
+        courierName: '',
+        boxCount: '',
+        weightKg: ''
+    };
+
+    let scanner = null;
+    let cameras = [];
+    let currentCamIdx = 0;
+    let torchOn = false;
+    let scanLocked = false;
+    let audioCtx = null;
+
+    function bridge() {
+        return window.__wmsDocketBridge || null;
+    }
+
+    function esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function playBeep() {
+        try {
+            if (navigator.vibrate) navigator.vibrate(70);
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            if (!audioCtx) audioCtx = new AC();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1040, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.15);
+        } catch { /* ignore audio errors */ }
+    }
+
+    async function stopCamera() {
+        torchOn = false;
+        const torchBtn = document.getElementById('cdwTorchBtn');
+        if (torchBtn) {
+            torchBtn.classList.remove('active');
+            torchBtn.textContent = 'Flash';
+        }
+        if (scanner) {
+            try {
+                if (scanner.isScanning) await scanner.stop();
+            } catch { /* ignore */ }
+            try {
+                scanner.clear();
+            } catch { /* ignore */ }
+            scanner = null;
+        }
+        const reader = document.getElementById('cdwBarcodeReader');
+        if (reader) reader.innerHTML = '';
+    }
+
+    function setCamStatus(msg, tone) {
+        const el = document.getElementById('cdwCamStatus');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = `cdw-cam-status ${tone || ''}`;
+    }
+
+    async function startCamera(cameraConfig) {
+        await stopCamera();
+        scanLocked = false;
+
+        if (!window.Html5Qrcode) {
+            setCamStatus('Barcode scanner library still loading — type Docket # below or try again.', 'bad');
+            return;
+        }
+
+        setCamStatus('Starting rear camera...');
+        try {
+            const formats = window.Html5QrcodeSupportedFormats
+                ? [
+                    Html5QrcodeSupportedFormats.CODE_128,
+                    Html5QrcodeSupportedFormats.CODE_39,
+                    Html5QrcodeSupportedFormats.CODE_93,
+                    Html5QrcodeSupportedFormats.EAN_13,
+                    Html5QrcodeSupportedFormats.EAN_8,
+                    Html5QrcodeSupportedFormats.UPC_A,
+                    Html5QrcodeSupportedFormats.UPC_E,
+                    Html5QrcodeSupportedFormats.ITF,
+                    Html5QrcodeSupportedFormats.CODABAR,
+                    Html5QrcodeSupportedFormats.QR_CODE,
+                    Html5QrcodeSupportedFormats.DATA_MATRIX
+                ]
+                : undefined;
+
+            scanner = new window.Html5Qrcode('cdwBarcodeReader', {
+                formatsToSupport: formats,
+                experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+                verbose: false
+            });
+
+            await scanner.start(
+                cameraConfig,
+                {
+                    fps: 12,
+                    qrbox: (w, h) => ({
+                        width: Math.max(190, Math.floor(w * 0.84)),
+                        height: Math.max(100, Math.floor(Math.min(h * 0.48, 200)))
+                    }),
+                    aspectRatio: 1.333
+                },
+                async (decodedText) => {
+                    if (scanLocked) return;
+                    const code = String(decodedText || '').replace(/\s+/g, '').trim();
+                    if (!code) return;
+                    scanLocked = true;
+                    playBeep();
+                    wizardState.docketNo = code;
+                    const manualInp = document.getElementById('cdwManualDocket');
+                    if (manualInp) manualInp.value = code;
+                    setCamStatus(`Scanned: ${code}`, 'ok');
+                    await stopCamera();
+                    setTimeout(() => goToStep(2), 180);
+                },
+                () => { /* frame miss */ }
+            );
+
+            setCamStatus('Point camera at the printed docket barcode...');
+        } catch (err) {
+            const msg = String(err?.message || err);
+            setCamStatus(
+                /Permission|NotAllowed/i.test(msg)
+                    ? 'Camera permission denied — allow camera or type Docket # below.'
+                    : 'Camera unavailable — type or scan Docket # manually below.',
+                'bad'
+            );
+        }
+    }
+
+    async function launchCameraAuto() {
+        if (!window.Html5Qrcode) {
+            setCamStatus('Scanner loading — wait 1 sec or type Docket # below.', 'bad');
+            return;
+        }
+        try {
+            if (!cameras.length && window.Html5Qrcode.getCameras) {
+                cameras = await window.Html5Qrcode.getCameras();
+                const backIdx = cameras.findIndex((c) => /back|rear|environment/i.test(c.label || ''));
+                currentCamIdx = backIdx >= 0 ? backIdx : Math.max(0, cameras.length - 1);
+            }
+            const switchBtn = document.getElementById('cdwSwitchCamBtn');
+            if (switchBtn) switchBtn.style.display = cameras.length > 1 ? 'inline-flex' : 'none';
+            if (cameras.length) {
+                await startCamera(cameras[currentCamIdx].id);
+            } else {
+                await startCamera({ facingMode: 'environment' });
+            }
+        } catch {
+            await startCamera({ facingMode: 'environment' });
+        }
+    }
+
+    async function toggleTorch() {
+        if (!scanner || !scanner.isScanning) return;
+        const torchBtn = document.getElementById('cdwTorchBtn');
+        try {
+            const next = !torchOn;
+            await scanner.applyVideoConstraints({ advanced: [{ torch: next }] });
+            torchOn = next;
+            if (torchBtn) {
+                torchBtn.classList.toggle('active', torchOn);
+                torchBtn.textContent = torchOn ? 'Flash On' : 'Flash';
+            }
+        } catch {
+            setCamStatus('Flash is not supported on this camera.', 'bad');
+        }
+    }
+
+    function updateStepHeader() {
+        const s = wizardState.step;
+        const titleEl = document.getElementById('cdwStepTitle');
+        const titles = {
+            1: 'Step 1/4 · Scan Docket Barcode',
+            2: 'Step 2/4 · Select Courier',
+            3: 'Step 3/4 · Enter Box Count',
+            4: 'Step 4/4 · Enter Weight (kg)'
+        };
+        if (titleEl) titleEl.textContent = titles[s] || '';
+
+        document.querySelectorAll('.cdw-step-dot').forEach((dot) => {
+            const n = parseInt(dot.dataset.stepDot, 10);
+            dot.classList.toggle('active', n === s);
+            dot.classList.toggle('done', n < s);
+        });
+
+        document.querySelectorAll('.cdw-step-pane').forEach((pane) => {
+            const n = parseInt(pane.dataset.stepPane, 10);
+            pane.classList.toggle('active', n === s);
+        });
+
+        // Summary pills
+        document.querySelectorAll('.cdw-summary-pills').forEach((wrap) => {
+            const parts = [];
+            if (wizardState.docketNo) parts.push(`<span class="cdw-pill font-mono"># ${esc(wizardState.docketNo)}</span>`);
+            if (wizardState.courierName) parts.push(`<span class="cdw-pill courier">${esc(wizardState.courierName)}</span>`);
+            if (wizardState.boxCount && s >= 4) parts.push(`<span class="cdw-pill font-mono">${esc(wizardState.boxCount)} Box</span>`);
+            wrap.innerHTML = parts.join('');
+        });
+    }
+
+    function renderCourierCards() {
+        const grid = document.getElementById('cdwCourierGrid');
+        if (!grid) return;
+        const rec = String(activeDispatch?.courierRecommendation || '').toUpperCase();
+        grid.innerHTML = COURIERS.map((c) => {
+            const isRec = rec && (rec.includes(c.id.split(' ')[0]) || c.id.includes(rec));
+            const isSel = wizardState.courierName === c.id;
+            return (
+                `<button type="button" class="cdw-courier-card ${isSel ? 'selected' : ''}" data-courier="${esc(c.id)}">` +
+                `<div class="cdw-courier-logo">${c.logoSvg}</div>` +
+                `<div class="cdw-courier-text">` +
+                `<span class="cdw-courier-name">${esc(c.label)}</span>` +
+                `<span class="cdw-courier-sub">${esc(c.sub)}</span>` +
+                `</div>` +
+                (isRec ? `<span class="cdw-rec-tag">Suggested</span>` : `<span class="cdw-arrow">→</span>`) +
+                `</button>`
+            );
+        }).join('');
+    }
+
+    function updateBoxesHint() {
+        const hint = document.getElementById('cdwBoxesMatchHint');
+        const inp = document.getElementById('cdwBoxesInput');
+        if (!hint || !activeDispatch) return;
+        const val = parseInt(inp?.value || '', 10);
+        const ord = activeDispatch.totalBoxes || 0;
+        if (!Number.isFinite(val) || val <= 0) {
+            hint.textContent = ord > 0 ? `Order has ${ord} box${ord === 1 ? '' : 'es'}` : '';
+            hint.className = 'cdw-match-hint';
+            return;
+        }
+        if (ord > 0 && val === ord) {
+            hint.textContent = `✓ Matches order (${ord} box${ord === 1 ? '' : 'es'})`;
+            hint.className = 'cdw-match-hint ok';
+        } else if (ord > 0) {
+            hint.textContent = `Note: order shows ${ord} box${ord === 1 ? '' : 'es'} (entered ${val})`;
+            hint.className = 'cdw-match-hint warn';
+        } else {
+            hint.textContent = '';
+            hint.className = 'cdw-match-hint';
+        }
+    }
+
+    function updateWeightHint() {
+        const hint = document.getElementById('cdwWeightMatchHint');
+        const inp = document.getElementById('cdwWeightInput');
+        if (!hint || !activeDispatch) return;
+        const val = parseFloat(inp?.value || '');
+        const ord = activeDispatch.totalWeight || 0;
+        if (!Number.isFinite(val) || val <= 0) {
+            hint.textContent = ord > 0 ? `Order weight: ${ord.toFixed(1)} kg (±5% OK)` : '';
+            hint.className = 'cdw-match-hint';
+            return;
+        }
+        if (ord > 0) {
+            const diffPct = (Math.abs(val - ord) / ord) * 100;
+            if (diffPct <= 5) {
+                hint.textContent = `✓ Matches order (${diffPct.toFixed(1)}% diff ≤ 5%)`;
+                hint.className = 'cdw-match-hint ok';
+            } else {
+                hint.textContent = `Note: ${diffPct.toFixed(1)}% diff vs order (${ord.toFixed(1)} kg)`;
+                hint.className = 'cdw-match-hint warn';
+            }
+        } else {
+            hint.textContent = '';
+            hint.className = 'cdw-match-hint';
+        }
+    }
+
+    async function goToStep(stepNum) {
+        if (stepNum !== 1) await stopCamera();
+        wizardState.step = stepNum;
+        updateStepHeader();
+
+        if (stepNum === 1) {
+            const inp = document.getElementById('cdwManualDocket');
+            if (inp) inp.value = wizardState.docketNo || '';
+            await launchCameraAuto();
+        } else if (stepNum === 2) {
+            renderCourierCards();
+        } else if (stepNum === 3) {
+            const inp = document.getElementById('cdwBoxesInput');
+            const chip = document.getElementById('cdwUseOrderBoxesBtn');
+            const ord = activeDispatch?.totalBoxes || 0;
+            if (inp) {
+                inp.value = wizardState.boxCount || '';
+                setTimeout(() => inp.focus(), 100);
+            }
+            if (chip) {
+                if (ord > 0) {
+                    chip.style.display = 'inline-flex';
+                    chip.textContent = `Same as order (${ord})`;
+                    chip.dataset.val = String(ord);
+                } else {
+                    chip.style.display = 'none';
+                }
+            }
+            updateBoxesHint();
+        } else if (stepNum === 4) {
+            const inp = document.getElementById('cdwWeightInput');
+            const chip = document.getElementById('cdwUseOrderWeightBtn');
+            const ord = activeDispatch?.totalWeight || 0;
+            if (inp) {
+                inp.value = wizardState.weightKg || '';
+                setTimeout(() => inp.focus(), 100);
+            }
+            if (chip) {
+                if (ord > 0) {
+                    chip.style.display = 'inline-flex';
+                    chip.textContent = `Same as order (${ord.toFixed(1)} kg)`;
+                    chip.dataset.val = ord.toFixed(1);
+                } else {
+                    chip.style.display = 'none';
+                }
+            }
+            updateWeightHint();
+        }
+    }
+
+    async function closeWizard() {
+        await stopCamera();
+        const modal = document.getElementById('cardDocketWizardModal');
+        if (modal) modal.classList.remove('active');
+        activeDispatch = null;
+    }
+
+    async function openWizardForDispatch(logId) {
+        const b = bridge();
+        if (!b) return;
+        const disp = b.getOutboundSummaries().find((d) => String(d.id) === String(logId));
+        if (!disp) {
+            alert('Dispatch record not found.');
+            return;
+        }
+        activeDispatch = disp;
+        wizardState = {
+            step: 1,
+            docketNo: disp.docketNo || '',
+            courierName: disp.docketCourier || '',
+            boxCount: disp.docketBoxes ? String(disp.docketBoxes) : '',
+            weightKg: disp.docketWeightKg ? String(disp.docketWeightKg) : ''
+        };
+
+        const shopEl = document.getElementById('cdwShopName');
+        const invEl = document.getElementById('cdwInvoiceMeta');
+        if (shopEl) shopEl.textContent = disp.shopName || 'Outbound Dispatch';
+        if (invEl) invEl.textContent = `${disp.invoiceNo || ''}${disp.pincode ? ` · PIN ${disp.pincode}` : ''}`;
+
+        const modal = document.getElementById('cardDocketWizardModal');
+        if (modal) modal.classList.add('active');
+        await goToStep(1);
+    }
+
+    async function saveAndFinish() {
+        if (!activeDispatch) return;
+        const wtVal = parseFloat(document.getElementById('cdwWeightInput')?.value || '');
+        if (!Number.isFinite(wtVal) || wtVal <= 0) {
+            alert('Please enter the docket weight (kg).');
+            document.getElementById('cdwWeightInput')?.focus();
+            return;
+        }
+        wizardState.weightKg = String(wtVal);
+
+        const boxesVal = parseInt(wizardState.boxCount, 10) || null;
+        const b = bridge();
+        const ok = b && b.attachDocket(activeDispatch.id, {
+            courierName: wizardState.courierName || 'XPRESSBEES',
+            docketNo: wizardState.docketNo,
+            docketBoxes: boxesVal,
+            docketWeightKg: wtVal,
+            docketMatchedAt: Date.now(),
+            docketMatchMode: 'scan'
+        });
+
+        if (ok) {
+            playBeep();
+            await closeWizard();
+        } else {
+            alert('Could not save tracking details to this dispatch card.');
+        }
+    }
+
+    function bindEvents() {
+        const modal = document.getElementById('cardDocketWizardModal');
+        if (!modal) return;
+
+        document.getElementById('cdwCloseBtn')?.addEventListener('click', closeWizard);
+        document.getElementById('cdwTorchBtn')?.addEventListener('click', toggleTorch);
+        document.getElementById('cdwSwitchCamBtn')?.addEventListener('click', async () => {
+            if (cameras.length < 2) return;
+            currentCamIdx = (currentCamIdx + 1) % cameras.length;
+            await startCamera(cameras[currentCamIdx].id);
+        });
+
+        // Manual / USB barcode fallback in Step 1
+        document.getElementById('cdwStep1NextBtn')?.addEventListener('click', () => {
+            const val = (document.getElementById('cdwManualDocket')?.value || '').replace(/\s+/g, '').trim();
+            if (!val) {
+                alert('Scan barcode or enter Docket / Tracking number.');
+                return;
+            }
+            wizardState.docketNo = val;
+            goToStep(2);
+        });
+        document.getElementById('cdwManualDocket')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('cdwStep1NextBtn')?.click();
+            }
+        });
+
+        // Step 2: Courier selection (instant auto-advance to Step 3!)
+        document.getElementById('cdwCourierGrid')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('.cdw-courier-card');
+            if (!btn) return;
+            wizardState.courierName = btn.dataset.courier || '';
+            goToStep(3);
+        });
+
+        // Step 3: Boxes
+        document.getElementById('cdwBoxesInput')?.addEventListener('input', updateBoxesHint);
+        document.getElementById('cdwUseOrderBoxesBtn')?.addEventListener('click', (e) => {
+            const inp = document.getElementById('cdwBoxesInput');
+            if (inp) {
+                inp.value = e.currentTarget.dataset.val || '';
+                updateBoxesHint();
+                inp.focus();
+            }
+        });
+        document.getElementById('cdwStep3NextBtn')?.addEventListener('click', () => {
+            const val = parseInt(document.getElementById('cdwBoxesInput')?.value || '', 10);
+            if (!Number.isFinite(val) || val <= 0) {
+                alert('Please enter the box count.');
+                document.getElementById('cdwBoxesInput')?.focus();
+                return;
+            }
+            wizardState.boxCount = String(val);
+            goToStep(4);
+        });
+        document.getElementById('cdwBoxesInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('cdwStep3NextBtn')?.click();
+            }
+        });
+
+        // Step 4: Weight & Save
+        document.getElementById('cdwWeightInput')?.addEventListener('input', updateWeightHint);
+        document.getElementById('cdwUseOrderWeightBtn')?.addEventListener('click', (e) => {
+            const inp = document.getElementById('cdwWeightInput');
+            if (inp) {
+                inp.value = e.currentTarget.dataset.val || '';
+                updateWeightHint();
+                inp.focus();
+            }
+        });
+        document.getElementById('cdwSaveBtn')?.addEventListener('click', saveAndFinish);
+        document.getElementById('cdwWeightInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                saveAndFinish();
+            }
+        });
+
+        // Back buttons
+        modal.querySelectorAll('[data-cdw-back]').forEach((btn) => {
+            btn.addEventListener('click', () => goToStep(parseInt(btn.dataset.cdwBack, 10)));
+        });
+
+        // Backdrop click closes & releases camera
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeWizard();
+        });
+    }
+
+    window.__wmsOpenCardDocketWizard = openWizardForDispatch;
+
+    document.addEventListener('DOMContentLoaded', bindEvents);
+})();

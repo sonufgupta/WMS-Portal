@@ -2433,3 +2433,232 @@ html, body, .app-container, .main-panel {
     .docket-yn-actions > [data-action="recheck"] { grid-column: 1 / -1; }
 }
 
+/* ---------- 12. 4-STEP CARD DOCKET BARCODE WIZARD (Style B) ---------- */
+.btn-scan-card-docket {
+    margin-top: 4px;
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    border: 1px dashed var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.btn-scan-card-docket:hover {
+    background: var(--brand);
+    color: var(--accent-fg);
+    border-color: var(--brand);
+    border-style: solid;
+}
+.btn-scan-card-docket.is-icon {
+    margin-top: 0;
+    width: 24px;
+    min-width: 24px;
+    min-height: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 6px;
+    border-style: solid;
+    background: var(--bg-soft);
+}
+.docket-card-metrics {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding-top: 3px;
+    border-top: 1px dashed var(--border-subtle);
+}
+
+/* Wizard Modal */
+.cdw-modal-card {
+    max-width: 440px !important;
+    padding: 18px !important;
+    gap: 12px !important;
+}
+.cdw-header-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.cdw-header-meta h3 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cdw-header-meta span {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+}
+.cdw-progress-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+.cdw-step-dot {
+    height: 5px;
+    border-radius: 99px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-color);
+    transition: background 0.18s ease;
+}
+.cdw-step-dot.done { background: var(--accent-emerald); border-color: var(--accent-emerald); }
+.cdw-step-dot.active { background: var(--brand); border-color: var(--brand); }
+.cdw-step-title {
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin: 0;
+}
+.cdw-step-pane { display: none; flex-direction: column; gap: 11px; }
+.cdw-step-pane.active { display: flex; }
+
+.cdw-reader-wrap {
+    width: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    background: #0d0d0c;
+    min-height: 210px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#cdwBarcodeReader { width: 100%; }
+#cdwBarcodeReader video { width: 100% !important; height: auto !important; display: block; }
+.cdw-cam-tools { display: flex; gap: 8px; }
+.cdw-cam-tools > button { flex: 1; min-height: 36px; font-size: 0.76rem; }
+#cdwTorchBtn.active { background: var(--accent-amber-glow); color: var(--accent-amber); border-color: rgba(161,98,7,0.35); }
+.cdw-cam-status {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-align: center;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: var(--bg-soft);
+}
+.cdw-cam-status.ok { color: var(--accent-emerald); background: var(--accent-emerald-glow); }
+.cdw-cam-status.bad { color: var(--accent-rose); background: var(--accent-rose-glow); }
+
+.cdw-manual-row { display: flex; gap: 8px; align-items: stretch; }
+.cdw-manual-row input { flex: 1; min-width: 0; }
+.cdw-manual-row button { flex-shrink: 0; }
+
+.cdw-summary-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.cdw-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+.cdw-pill.courier {
+    background: var(--brand);
+    color: var(--accent-fg);
+    border-color: var(--brand);
+}
+
+/* Courier Logo Cards */
+.cdw-courier-grid { display: flex; flex-direction: column; gap: 9px; }
+.cdw-courier-card {
+    width: 100%;
+    padding: 13px 14px;
+    border-radius: 14px;
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.cdw-courier-card:hover, .cdw-courier-card.selected {
+    border-color: var(--brand);
+    background: var(--bg-soft);
+}
+.cdw-courier-logo { flex-shrink: 0; display: flex; }
+.cdw-courier-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cdw-courier-name { font-size: 0.94rem; font-weight: 800; letter-spacing: 0.02em; }
+.cdw-courier-sub { font-size: 0.72rem; color: var(--text-muted); }
+.cdw-rec-tag {
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: var(--accent-emerald-glow);
+    color: var(--accent-emerald);
+}
+.cdw-arrow { font-size: 1rem; color: var(--text-muted); font-weight: 700; }
+
+/* Big Numeric Step Inputs */
+.cdw-big-input {
+    width: 100%;
+    min-height: 54px !important;
+    font-size: 1.5rem !important;
+    font-weight: 800 !important;
+    text-align: center;
+    border-radius: 14px !important;
+    border: 1.5px solid var(--border-color) !important;
+    background: var(--bg-card) !important;
+    color: var(--text-primary) !important;
+    font-family: var(--font-mono) !important;
+}
+.cdw-big-input:focus { border-color: var(--brand) !important; outline: none; }
+.cdw-hint-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.cdw-match-hint { font-size: 0.76rem; font-weight: 600; color: var(--text-muted); }
+.cdw-match-hint.ok { color: var(--accent-emerald); }
+.cdw-match-hint.warn { color: var(--accent-amber); }
+.cdw-use-chip {
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.cdw-footer-btns {
+    display: flex;
+    gap: 8px;
+    padding-top: 6px;
+}
+.cdw-footer-btns > .btn-secondary { flex: 0 0 auto; min-width: 88px; }
+.cdw-footer-btns > .btn-primary,
+.cdw-footer-btns > .cdw-btn-save { flex: 1; }
+.cdw-btn-save {
+    min-height: 44px;
+    border-radius: 11px;
+    background: var(--accent-emerald);
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 800;
+    border: none;
+    cursor: pointer;
+}
+[data-theme="dark"] .cdw-btn-save { color: #141413; }
+
+

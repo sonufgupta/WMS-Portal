@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02b">
+    <link rel="stylesheet" href="style.css?v=2027-01-02c">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -1762,10 +1762,11 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
     <!-- PDF.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js" defer></script>
-    <script src="app.js?v=2027-01-02a" defer></script>
+    <script src="app.js?v=2027-01-02b" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-scanner.js?v=2027-01-02c" defer></script>
+    <script src="card-docket-wizard.js?v=2027-01-02a" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">
@@ -1871,6 +1872,81 @@
                 <button type="button" class="modal-close" data-close-docket-modal="docketPhotoModal">×</button>
             </div>
             <img id="docketPhotoPreviewImg" alt="Docket preview" style="width:100%;max-height:70dvh;object-fit:contain;border-radius:10px;border:1px solid var(--border-color);">
+        </div>
+    </div>
+
+    <!-- 4-Step Card Docket Barcode Wizard Modal (Zero AI, Instant Scan) -->
+    <div class="modal-overlay" id="cardDocketWizardModal">
+        <div class="modal-card cdw-modal-card">
+            <div class="modal-header" style="padding-bottom:8px;">
+                <div class="cdw-header-meta">
+                    <h3 id="cdwShopName">Outbound Dispatch</h3>
+                    <span id="cdwInvoiceMeta">SO-XXXX</span>
+                </div>
+                <button type="button" class="modal-close" id="cdwCloseBtn" aria-label="Close scanner">×</button>
+            </div>
+
+            <div class="cdw-progress-bar" aria-hidden="true">
+                <div class="cdw-step-dot active" data-step-dot="1"></div>
+                <div class="cdw-step-dot" data-step-dot="2"></div>
+                <div class="cdw-step-dot" data-step-dot="3"></div>
+                <div class="cdw-step-dot" data-step-dot="4"></div>
+            </div>
+
+            <p class="cdw-step-title" id="cdwStepTitle">Step 1/4 · Scan Docket Barcode</p>
+
+            <!-- Step 1: Camera Barcode Scan -->
+            <div class="cdw-step-pane active" data-step-pane="1">
+                <div class="cdw-reader-wrap">
+                    <div id="cdwBarcodeReader"></div>
+                </div>
+                <div class="cdw-cam-tools">
+                    <button type="button" class="btn-secondary btn-sm" id="cdwTorchBtn">Flash</button>
+                    <button type="button" class="btn-secondary btn-sm" id="cdwSwitchCamBtn" style="display:none;">Switch Camera</button>
+                </div>
+                <div class="cdw-cam-status" id="cdwCamStatus">Point camera at the printed docket barcode...</div>
+                <div class="cdw-manual-row">
+                    <input type="text" id="cdwManualDocket" class="font-mono" placeholder="Or type Docket # manually" autocomplete="off">
+                    <button type="button" class="btn-primary" id="cdwStep1NextBtn">Next →</button>
+                </div>
+            </div>
+
+            <!-- Step 2: Select Courier Logo -->
+            <div class="cdw-step-pane" data-step-pane="2">
+                <div class="cdw-summary-pills"></div>
+                <div class="cdw-courier-grid" id="cdwCourierGrid"></div>
+                <div class="cdw-footer-btns">
+                    <button type="button" class="btn-secondary" data-cdw-back="1">← Back</button>
+                </div>
+            </div>
+
+            <!-- Step 3: Enter Box Count -->
+            <div class="cdw-step-pane" data-step-pane="3">
+                <div class="cdw-summary-pills"></div>
+                <input type="number" id="cdwBoxesInput" class="cdw-big-input" inputmode="numeric" min="1" placeholder="Boxes">
+                <div class="cdw-hint-row">
+                    <span class="cdw-match-hint" id="cdwBoxesMatchHint"></span>
+                    <button type="button" class="cdw-use-chip" id="cdwUseOrderBoxesBtn" style="display:none;"></button>
+                </div>
+                <div class="cdw-footer-btns">
+                    <button type="button" class="btn-secondary" data-cdw-back="2">← Back</button>
+                    <button type="button" class="btn-primary" id="cdwStep3NextBtn">Next →</button>
+                </div>
+            </div>
+
+            <!-- Step 4: Enter Weight (kg) & Save -->
+            <div class="cdw-step-pane" data-step-pane="4">
+                <div class="cdw-summary-pills"></div>
+                <input type="number" id="cdwWeightInput" class="cdw-big-input" inputmode="decimal" step="0.1" min="0" placeholder="kg">
+                <div class="cdw-hint-row">
+                    <span class="cdw-match-hint" id="cdwWeightMatchHint"></span>
+                    <button type="button" class="cdw-use-chip" id="cdwUseOrderWeightBtn" style="display:none;"></button>
+                </div>
+                <div class="cdw-footer-btns">
+                    <button type="button" class="btn-secondary" data-cdw-back="3">← Back</button>
+                    <button type="button" class="cdw-btn-save" id="cdwSaveBtn">✓ Save &amp; Close</button>
+                </div>
+            </div>
         </div>
     </div>
 

@@ -6364,17 +6364,26 @@ document.addEventListener('DOMContentLoaded', () => {
                             ? `<div class="docket-card-tracking">
                                 <div class="docket-card-tracking-top">
                                     <span class="docket-courier-pill">${escapeHtml(row.docketCourier || row.courierName || 'COURIER')}</span>
-                                    <span class="docket-match-tag">${row.docketMatchMode === 'auto' ? 'Auto 4/4' : 'Matched'}</span>
+                                    <span class="docket-match-tag">${row.docketMatchMode === 'auto' ? 'Auto 4/4' : (row.docketMatchMode === 'scan' ? 'Scanned' : 'Matched')}</span>
                                 </div>
                                 <div class="docket-card-tracking-bottom">
                                     <span class="font-mono docket-no-pill">${escapeHtml(row.docketNo)}</span>
                                     <div style="display:flex;gap:5px;align-items:center;">
                                         <button type="button" class="btn-copy-docket" data-docket="${escapeHtmlAttr(row.docketNo)}" title="Copy Tracking ID">Copy</button>
+                                        <button type="button" class="btn-scan-card-docket is-icon" data-id="${escapeHtmlAttr(row.id)}" title="Re-scan Docket">
+                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                                        </button>
                                         <button type="button" class="btn-unlink-docket" data-id="${escapeHtmlAttr(row.id)}" title="Unlink tracking">×</button>
                                     </div>
                                 </div>
+                                ${(row.docketBoxes || row.docketWeightKg)
+                                    ? `<div class="docket-card-metrics font-mono">${row.docketBoxes ? `${escapeHtml(String(row.docketBoxes))} Boxes` : ''}${row.docketBoxes && row.docketWeightKg ? ' · ' : ''}${row.docketWeightKg ? `${escapeHtml(String(row.docketWeightKg))} kg` : ''}</div>`
+                                    : ''}
                                </div>`
-                            : ''}
+                            : `<button type="button" class="btn-scan-card-docket" data-id="${escapeHtmlAttr(row.id)}">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                                <span>Scan Docket Barcode</span>
+                               </button>`}
                     </div>
 
                     <!-- 4. Action Buttons Row (Always Positioned at Very Bottom in Straight Horizontal Line Across Cards) -->
@@ -7086,6 +7095,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('click', (e) => {
+            const scanCardBtn = e.target.closest('.btn-scan-card-docket');
+            if (scanCardBtn) {
+                e.stopPropagation();
+                const logId = scanCardBtn.getAttribute('data-id');
+                if (logId && window.__wmsOpenCardDocketWizard) {
+                    window.__wmsOpenCardDocketWizard(logId);
+                }
+                return;
+            }
+
             const copyDocketBtn = e.target.closest('.btn-copy-docket');
             if (copyDocketBtn) {
                 e.stopPropagation();
@@ -12288,10 +12307,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     shopName: String(row.shopName || ''),
                     invoiceNo: String(row.invoiceNo || ''),
                     pincode: String(row.pincode || ''),
+                    courierRecommendation: String(row.courierRecommendation || ''),
                     totalBoxes,
                     totalWeight,
                     docketNo: String(row.docketNo || ''),
-                    docketCourier: String(row.docketCourier || row.courierName || '')
+                    docketCourier: String(row.docketCourier || row.courierName || ''),
+                    docketBoxes: row.docketBoxes ?? null,
+                    docketWeightKg: row.docketWeightKg ?? null
                 };
             });
         },
