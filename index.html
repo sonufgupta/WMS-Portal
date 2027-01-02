@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02i">
+    <link rel="stylesheet" href="style.css?v=2027-01-02j">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -1747,7 +1747,7 @@
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-drive.js?v=2027-01-02b" defer></script>
-    <script src="docket-scanner.js?v=2027-01-02h" defer></script>
+    <script src="docket-scanner.js?v=2027-01-02i" defer></script>
     <script src="card-docket-wizard.js?v=2027-01-02e" defer></script>
 
     <!-- Cloud Email Configuration -->
@@ -1846,18 +1846,21 @@
         </div>
     </div>
 
-    <!-- Courier Docket: Photo Zoom Preview Modal -->
+    <!-- Courier Docket: Full-Screen Zoom & Pan Photo Lightbox -->
     <div class="modal-overlay" id="docketPhotoModal">
-        <div class="modal-card" style="max-width:520px;gap:10px;">
-            <div class="modal-header">
-                <h3>Docket Photo</h3>
-                <button type="button" class="modal-close" data-close-docket-modal="docketPhotoModal">×</button>
-            </div>
-            <img id="docketPhotoPreviewImg" alt="Docket preview" referrerpolicy="no-referrer" style="width:100%;max-height:72dvh;object-fit:contain;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-soft);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                <span id="docketPhotoQualityNote" style="font-size:0.74rem;color:var(--text-muted);font-weight:600;"></span>
-                <a id="docketPhotoDriveLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary btn-sm" style="display:none;text-decoration:none;">Open in Drive ↗</a>
-            </div>
+        <div class="dkt-lb-top">
+            <span id="docketPhotoQualityNote" class="dkt-lb-note"></span>
+            <button type="button" class="dkt-lb-close" data-close-docket-modal="docketPhotoModal" aria-label="Close photo">×</button>
+        </div>
+        <div class="dkt-lightbox-stage" id="docketPhotoStage">
+            <img id="docketPhotoPreviewImg" alt="Docket preview" referrerpolicy="no-referrer" draggable="false">
+        </div>
+        <div class="dkt-lb-bar">
+            <button type="button" class="dkt-lb-btn" id="dktLbZoomOut" aria-label="Zoom out">−</button>
+            <button type="button" class="dkt-lb-btn zoom-pct" id="dktLbZoomReset" title="Reset zoom">100%</button>
+            <button type="button" class="dkt-lb-btn" id="dktLbZoomIn" aria-label="Zoom in">+</button>
+            <span class="dkt-lb-sep" id="dktLbDriveSep" style="display:none;"></span>
+            <a id="docketPhotoDriveLink" href="#" target="_blank" rel="noopener noreferrer" class="dkt-lb-btn" style="display:none;">Open ↗</a>
         </div>
     </div>
 

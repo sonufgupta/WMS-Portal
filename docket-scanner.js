@@ -915,12 +915,72 @@
         modal.classList.add('active');
     }
 
+    /* ---------------- Full-Screen Lightbox Zoom & Pan State ---------------- */
+    const lbState = { scale: 1, tx: 0, ty: 0, minScale: 1, maxScale: 5 };
+    function applyLbTransform(smooth) {
+        const img = document.getElementById('docketPhotoPreviewImg');
+        const pct = document.getElementById('dktLbZoomReset');
+        if (img) {
+            img.style.transition = smooth ? 'transform 0.18s ease-out' : 'none';
+            img.style.transform = `translate3d(${lbState.tx}px, ${lbState.ty}px, 0) scale(${lbState.scale})`;
+        }
+        if (pct) pct.textContent = `${Math.round(lbState.scale * 100)}%`;
+    }
+    function clampLbPan() {
+        const stage = document.getElementById('docketPhotoStage');
+        const img = document.getElementById('docketPhotoPreviewImg');
+        if (!stage || !img || lbState.scale <= 1.01) {
+            lbState.tx = 0;
+            lbState.ty = 0;
+            return;
+        }
+        const sRect = stage.getBoundingClientRect();
+        const baseW = img.offsetWidth || sRect.width;
+        const baseH = img.offsetHeight || sRect.height;
+        const maxX = Math.max(0, (baseW * lbState.scale - sRect.width) / 2 + 40);
+        const maxY = Math.max(0, (baseH * lbState.scale - sRect.height) / 2 + 40);
+        lbState.tx = Math.max(-maxX, Math.min(maxX, lbState.tx));
+        lbState.ty = Math.max(-maxY, Math.min(maxY, lbState.ty));
+    }
+    function resetLbZoom(smooth) {
+        lbState.scale = 1;
+        lbState.tx = 0;
+        lbState.ty = 0;
+        applyLbTransform(smooth);
+    }
+    function setLbScale(nextScale, smooth, focalX, focalY) {
+        const clamped = Math.max(lbState.minScale, Math.min(lbState.maxScale, nextScale));
+        if (clamped <= 1.01) {
+            resetLbZoom(smooth);
+            return;
+        }
+        if (typeof focalX === 'number' && typeof focalY === 'number') {
+            const stage = document.getElementById('docketPhotoStage');
+            if (stage) {
+                const r = stage.getBoundingClientRect();
+                const cx = r.left + r.width / 2;
+                const cy = r.top + r.height / 2;
+                const dx = focalX - cx;
+                const dy = focalY - cy;
+                const ratio = clamped / lbState.scale;
+                lbState.tx = dx - (dx - lbState.tx) * ratio;
+                lbState.ty = dy - (dy - lbState.ty) * ratio;
+            }
+        }
+        lbState.scale = clamped;
+        clampLbPan();
+        applyLbTransform(smooth);
+    }
+
     function openPhotoPreview(itemOrSrc) {
         const modal = document.getElementById('docketPhotoModal');
         const img = document.getElementById('docketPhotoPreviewImg');
         const note = document.getElementById('docketPhotoQualityNote');
         const driveLink = document.getElementById('docketPhotoDriveLink');
+        const driveSep = document.getElementById('dktLbDriveSep');
         if (!modal || !img || !itemOrSrc) return;
+
+        resetLbZoom(false);
 
         const isObj = typeof itemOrSrc === 'object';
         const thumbSrc = isObj ? String(itemOrSrc.thumb || '') : String(itemOrSrc);
@@ -933,9 +993,11 @@
             if (driveUrl) {
                 driveLink.href = driveUrl;
                 driveLink.style.display = 'inline-flex';
+                if (driveSep) driveSep.style.display = 'block';
             } else {
                 driveLink.href = '#';
                 driveLink.style.display = 'none';
+                if (driveSep) driveSep.style.display = 'none';
             }
         }
 
@@ -945,11 +1007,11 @@
 
         if (sessionHd) {
             img.src = sessionHd;
-            if (note) note.textContent = 'HD Original (instant)';
+            if (note) note.textContent = 'HD Original';
         } else if (fileId) {
             // Show thumb immediately so there's zero blank flash, then swap to Drive HD
             if (thumbSrc) img.src = thumbSrc;
-            if (note) note.textContent = 'Loading HD photo from Drive…';
+            if (note) note.textContent = 'Loading HD…';
             const urls = [
                 `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`,
                 `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`
@@ -957,7 +1019,7 @@
             let tryIdx = 0;
             const tryLoad = () => {
                 if (tryIdx >= urls.length) {
-                    if (note) note.textContent = driveUrl ? 'Preview only — tap "Open in Drive ↗" for HD' : 'Preview only';
+                    if (note) note.textContent = driveUrl ? 'Preview — tap Open ↗ for HD' : 'Preview only';
                     return;
                 }
                 const candidate = urls[tryIdx++];
@@ -966,7 +1028,7 @@
                 probe.onload = () => {
                     if (modal.classList.contains('active')) {
                         img.src = candidate;
-                        if (note) note.textContent = 'HD Photo (Google Drive)';
+                        if (note) note.textContent = 'HD · Drive';
                     }
                 };
                 probe.onerror = tryLoad;
@@ -975,10 +1037,139 @@
             tryLoad();
         } else {
             img.src = thumbSrc;
-            if (note) note.textContent = 'Preview only (connect Drive for HD)';
+            if (note) note.textContent = 'Preview only';
         }
 
         modal.classList.add('active');
+    }
+
+    function bindLightboxGestures() {
+        const modal = document.getElementById('docketPhotoModal');
+        const stage = document.getElementById('docketPhotoStage');
+        const img = document.getElementById('docketPhotoPreviewImg');
+        if (!modal || !stage || !img) return;
+
+        document.getElementById('dktLbZoomIn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setLbScale(lbState.scale * 1.45, true);
+        });
+        document.getElementById('dktLbZoomOut')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setLbScale(lbState.scale / 1.45, true);
+        });
+        document.getElementById('dktLbZoomReset')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            resetLbZoom(true);
+        });
+
+        // Escape key closes lightbox
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal.classList.contains('active')) {
+                modal.classList.remove('active');
+                resetLbZoom(false);
+            }
+        });
+
+        // Desktop mouse wheel zoom centered on cursor
+        stage.addEventListener('wheel', (e) => {
+            if (!modal.classList.contains('active')) return;
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.18 : 0.85;
+            setLbScale(lbState.scale * factor, false, e.clientX, e.clientY);
+        }, { passive: false });
+
+        // Unified pointer drag (1-finger / mouse pan) & 2-finger pinch zoom
+        const pointers = new Map();
+        let dragStart = null;
+        let pinchStart = null;
+        let downTarget = null;
+        let movedDuringTap = false;
+        let lastTapTime = 0;
+        let lastTapPos = { x: 0, y: 0 };
+
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+        stage.addEventListener('pointerdown', (e) => {
+            if (e.button && e.button !== 0) return;
+            downTarget = e.target;
+            stage.setPointerCapture?.(e.pointerId);
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            movedDuringTap = false;
+
+            if (pointers.size === 1) {
+                dragStart = { x: e.clientX, y: e.clientY, tx: lbState.tx, ty: lbState.ty };
+                pinchStart = null;
+                if (lbState.scale > 1.01) stage.classList.add('is-dragging');
+            } else if (pointers.size === 2) {
+                const [p1, p2] = Array.from(pointers.values());
+                pinchStart = { dist: Math.max(10, dist(p1, p2)), scale: lbState.scale, center: mid(p1, p2) };
+                dragStart = null;
+                movedDuringTap = true;
+            }
+        });
+
+        stage.addEventListener('pointermove', (e) => {
+            if (!pointers.has(e.pointerId)) return;
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (pointers.size === 2 && pinchStart) {
+                const [p1, p2] = Array.from(pointers.values());
+                const curDist = Math.max(10, dist(p1, p2));
+                const nextScale = pinchStart.scale * (curDist / pinchStart.dist);
+                const c = mid(p1, p2);
+                setLbScale(nextScale, false, c.x, c.y);
+                movedDuringTap = true;
+            } else if (pointers.size === 1 && dragStart) {
+                const dx = e.clientX - dragStart.x;
+                const dy = e.clientY - dragStart.y;
+                if (Math.hypot(dx, dy) > 6) movedDuringTap = true;
+                if (lbState.scale > 1.01) {
+                    lbState.tx = dragStart.tx + dx;
+                    lbState.ty = dragStart.ty + dy;
+                    clampLbPan();
+                    applyLbTransform(false);
+                }
+            }
+        });
+
+        const endPointer = (e) => {
+            if (!pointers.has(e.pointerId)) return;
+            const wasSingleTap = pointers.size === 1 && !movedDuringTap;
+            const tapTarget = downTarget;
+            pointers.delete(e.pointerId);
+            if (pointers.size < 2) pinchStart = null;
+            if (pointers.size === 1) {
+                const [rem] = Array.from(pointers.values());
+                dragStart = { x: rem.x, y: rem.y, tx: lbState.tx, ty: lbState.ty };
+            } else {
+                dragStart = null;
+                downTarget = null;
+                stage.classList.remove('is-dragging');
+            }
+
+            if (wasSingleTap) {
+                const now = Date.now();
+                const nearPrev = Math.hypot(e.clientX - lastTapPos.x, e.clientY - lastTapPos.y) < 36;
+                if (now - lastTapTime < 280 && nearPrev) {
+                    // Double-tap / double-click toggles 1x <-> 2.5x at tap spot
+                    lastTapTime = 0;
+                    if (lbState.scale > 1.2) resetLbZoom(true);
+                    else setLbScale(2.5, true, e.clientX, e.clientY);
+                } else {
+                    lastTapTime = now;
+                    lastTapPos = { x: e.clientX, y: e.clientY };
+                    // Single tap on empty dark backdrop outside image closes lightbox (when not zoomed)
+                    if (tapTarget === stage && lbState.scale <= 1.01) {
+                        modal.classList.remove('active');
+                        resetLbZoom(false);
+                    }
+                }
+            }
+        };
+
+        stage.addEventListener('pointerup', endPointer);
+        stage.addEventListener('pointercancel', endPointer);
     }
 
     /* ---------------- Event Wiring ---------------- */
@@ -1002,14 +1193,10 @@
             btn.addEventListener('click', () => {
                 const m = document.getElementById(btn.dataset.closeDocketModal);
                 if (m) m.classList.remove('active');
+                if (btn.dataset.closeDocketModal === 'docketPhotoModal') resetLbZoom(false);
             });
         });
-        const photoModalEl = document.getElementById('docketPhotoModal');
-        if (photoModalEl) {
-            photoModalEl.addEventListener('click', (e) => {
-                if (e.target === photoModalEl) photoModalEl.classList.remove('active');
-            });
-        }
+        bindLightboxGestures();
 
         // Save AI settings
         const saveCfgBtn = document.getElementById('btnSaveDocketAiCfg');
