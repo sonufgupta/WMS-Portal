@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02j">
+    <link rel="stylesheet" href="style.css?v=2027-01-02k">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -646,15 +646,13 @@
                                     <span>Upload Photos</span>
                                 </button>
                                 <div class="docket-compact-pills">
-                                    <span class="docket-pending-badge" id="docketPendingCount">Pending: 0</span>
+                                    <button type="button" class="docket-pending-badge" id="docketPendingCount" title="Review unmatched pending dockets">Pending: 0</button>
                                     <button type="button" class="btn-secondary btn-sm" id="docketDriveStatusPill" title="Connect Google Drive for free docket photo backup">Drive Setup</button>
                                     <button type="button" class="btn-secondary btn-sm" id="btnDocketAiSetup" title="Configure Gemini Vision AI">AI Setup</button>
                                 </div>
                             </div>
 
                             <div class="docket-status-bar" id="docketScanStatus" style="display:none;"></div>
-
-                            <div class="docket-pending-list" id="docketPendingList" style="display:none;"></div>
                         </div>
 
                         <div class="dashboard-card table-card" style="padding: 20px; width: 100%; box-sizing: border-box; overflow: hidden;">
@@ -1747,7 +1745,7 @@
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-drive.js?v=2027-01-02b" defer></script>
-    <script src="docket-scanner.js?v=2027-01-02i" defer></script>
+    <script src="docket-scanner.js?v=2027-01-02j" defer></script>
     <script src="card-docket-wizard.js?v=2027-01-02e" defer></script>
 
     <!-- Cloud Email Configuration -->
@@ -1843,6 +1841,17 @@
                     <button type="button" class="btn-primary" id="btnSaveDocketAiCfg">Save Settings</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Courier Docket: Unmatched Pending Review Popup (1-by-1 FIFO) -->
+    <div class="modal-overlay" id="docketPendingModal">
+        <div class="modal-card dkt-pending-modal-card">
+            <div class="modal-header" style="padding-bottom:8px;">
+                <h3 id="docketPendingModalTitle">Pending Dockets</h3>
+                <button type="button" class="modal-close" data-close-docket-modal="docketPendingModal" aria-label="Close pending review">×</button>
+            </div>
+            <div class="docket-pending-list" id="docketPendingList" style="display:none;"></div>
         </div>
     </div>
 

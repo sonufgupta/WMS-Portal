@@ -2160,16 +2160,44 @@ html, body, .app-container, .main-panel {
     font-size: 0.72rem;
     font-weight: 700;
     padding: 4px 10px;
+    min-height: 34px;
     border-radius: 99px;
     background: var(--bg-soft);
     border: 1px solid var(--border-color);
     color: var(--text-muted);
     white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.docket-pending-badge:hover {
+    border-color: var(--brand);
+    color: var(--text-primary);
 }
 .docket-pending-badge.has-items {
     background: var(--accent-amber-glow);
-    border-color: rgba(161, 98, 7, 0.35);
+    border-color: rgba(161, 98, 7, 0.45);
     color: var(--accent-amber);
+}
+.docket-pending-badge.has-items:hover {
+    border-color: var(--accent-amber);
+    filter: brightness(0.97);
+}
+#docketPendingModal {
+    z-index: 1050;
+}
+#docketPendingModal .dkt-pending-modal-card {
+    max-width: 560px;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 16px;
+    gap: 12px;
+}
+#docketPendingModal .docket-pending-list {
+    margin: 0;
+    padding: 0;
 }
 .docket-action-row {
     display: flex;
@@ -2870,6 +2898,7 @@ html, body, .app-container, .main-panel {
     background: rgba(8, 8, 8, 0.94) !important;
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
+    z-index: 1200 !important;
 }
 #docketPhotoModal .dkt-lightbox-stage {
     position: relative;

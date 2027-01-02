@@ -707,7 +707,7 @@
             if (isBatch) {
                 const parts = [`<strong>Done (${files.length} photos):</strong>`];
                 parts.push(`${autoCount} auto-matched`);
-                if (pendCount > 0) parts.push(`${pendCount} pending (review one by one below)`);
+                if (pendCount > 0) parts.push(`${pendCount} pending — tap "Pending: ${pendingList.length}" to review`);
                 if (failCount > 0) parts.push(`${failCount} failed`);
                 const tone = failCount > 0 && autoCount === 0 && pendCount === 0 ? 'bad' : (pendCount > 0 ? 'warn' : 'ok');
                 setStatus(`<span>${parts.join(' · ')}</span>`, tone);
@@ -728,9 +728,16 @@
     function renderPendingQueue(forceRerender) {
         const container = document.getElementById('docketPendingList');
         const badge = document.getElementById('docketPendingCount');
+        const pendingModal = document.getElementById('docketPendingModal');
+        const modalTitle = document.getElementById('docketPendingModalTitle');
         if (badge) {
             badge.textContent = `Pending: ${pendingList.length}`;
             badge.classList.toggle('has-items', pendingList.length > 0);
+        }
+        if (modalTitle) {
+            modalTitle.textContent = pendingList.length
+                ? `Pending Dockets (${pendingList.length})`
+                : 'Pending Dockets';
         }
         if (!container) return;
 
@@ -738,6 +745,7 @@
             renderedPendingId = null;
             container.innerHTML = '';
             container.style.display = 'none';
+            if (pendingModal) pendingModal.classList.remove('active');
             return;
         }
         container.style.display = 'flex';
@@ -1062,11 +1070,17 @@
             resetLbZoom(true);
         });
 
-        // Escape key closes lightbox
+        // Escape key closes lightbox first, then Pending modal if open
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && modal.classList.contains('active')) {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('active')) {
                 modal.classList.remove('active');
                 resetLbZoom(false);
+                return;
+            }
+            const pendingModal = document.getElementById('docketPendingModal');
+            if (pendingModal && pendingModal.classList.contains('active')) {
+                pendingModal.classList.remove('active');
             }
         });
 
@@ -1187,6 +1201,22 @@
         if (galInp) galInp.addEventListener('change', (e) => handleFilesSelected(e.target.files));
         if (btnManual) btnManual.addEventListener('click', () => openManualModal({}, ''));
         if (btnAiCfg) btnAiCfg.addEventListener('click', openAiConfigModal);
+
+        const btnPending = document.getElementById('docketPendingCount');
+        const pendingModal = document.getElementById('docketPendingModal');
+        if (btnPending && pendingModal) {
+            btnPending.addEventListener('click', () => {
+                if (!pendingList.length) {
+                    setStatus('<span>No pending dockets to review right now.</span>', 'info');
+                    return;
+                }
+                renderPendingQueue(true);
+                pendingModal.classList.add('active');
+            });
+            pendingModal.addEventListener('click', (e) => {
+                if (e.target === pendingModal) pendingModal.classList.remove('active');
+            });
+        }
 
         // Close buttons on modals
         document.querySelectorAll('[data-close-docket-modal]').forEach((btn) => {
@@ -1315,7 +1345,7 @@
                     savePendingList(next, true);
                     setStatus(
                         next.length
-                            ? `<span>Pending docket skipped. <strong>${next.length}</strong> more to review below.</span>`
+                            ? `<span>Pending docket skipped. <strong>${next.length}</strong> more waiting in Pending.</span>`
                             : '<span>Pending docket skipped — all unmatched dockets reviewed!</span>',
                         'info'
                     );
@@ -1355,7 +1385,7 @@
                         const next = pendingList.filter((x) => x.id !== pid);
                         savePendingList(next, true);
                         const tail = next.length
-                            ? ` · <strong>${next.length}</strong> more waiting below.`
+                            ? ` · <strong>${next.length}</strong> more waiting in Pending.`
                             : ' · All unmatched dockets done!';
                         setStatus(
                             `<span><strong>Matched (Yes):</strong> ${esc(edited.courierName || 'Courier')} <code class="font-mono">${esc(edited.docketNo)}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})${tail}</span>`,
