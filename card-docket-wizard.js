@@ -86,12 +86,60 @@
         } catch { /* ignore audio errors */ }
     }
 
-    async function stopCamera() {
-        torchOn = false;
+    let nativeStream = null;
+    let nativeDetector = null;
+    let nativeScanTimer = null;
+    let torchTimers = [];
+    let userDisabledTorch = false;
+    let preferredRearId = '';
+
+    function clearTorchTimers() {
+        torchTimers.forEach((id) => clearTimeout(id));
+        torchTimers = [];
+    }
+
+    function getActiveVideoTrack() {
+        if (nativeStream) {
+            const t = nativeStream.getVideoTracks()[0];
+            if (t && t.readyState === 'live') return t;
+        }
+        const vid = document.querySelector('#cdwBarcodeReader video');
+        const src = vid && vid.srcObject;
+        if (src && typeof src.getVideoTracks === 'function') {
+            const t = src.getVideoTracks()[0];
+            if (t && t.readyState === 'live') return t;
+        }
+        return null;
+    }
+
+    function updateTorchBtnUI(on) {
+        torchOn = Boolean(on);
         const torchBtn = document.getElementById('cdwTorchBtn');
         if (torchBtn) {
-            torchBtn.classList.remove('active');
-            torchBtn.textContent = 'Flash';
+            torchBtn.classList.toggle('active', torchOn);
+            torchBtn.textContent = torchOn ? 'Flash On' : 'Flash';
+        }
+    }
+
+    async function stopCamera() {
+        clearTorchTimers();
+        userDisabledTorch = false;
+        if (nativeScanTimer) {
+            clearInterval(nativeScanTimer);
+            nativeScanTimer = null;
+        }
+        // Explicitly turn torch off before stopping tracks (prevents stuck LED on some Android phones)
+        const activeTrack = getActiveVideoTrack();
+        if (activeTrack && torchOn) {
+            try { await activeTrack.applyConstraints({ advanced: [{ torch: false }] }); } catch { /* ignore */ }
+        }
+        updateTorchBtnUI(false);
+
+        if (nativeStream) {
+            nativeStream.getTracks().forEach((t) => {
+                try { t.stop(); } catch { /* ignore */ }
+            });
+            nativeStream = null;
         }
         if (scanner) {
             try {
@@ -114,26 +162,72 @@
     }
 
     async function setTorch(enabled, silent) {
-        if (!scanner || !scanner.isScanning) return false;
-        const torchBtn = document.getElementById('cdwTorchBtn');
-        try {
-            await scanner.applyVideoConstraints({ advanced: [{ torch: Boolean(enabled) }] });
-            torchOn = Boolean(enabled);
-            if (torchBtn) {
-                torchBtn.classList.toggle('active', torchOn);
-                torchBtn.textContent = torchOn ? 'Flash On' : 'Flash';
-            }
-            return true;
-        } catch {
-            if (!silent) {
-                setCamStatus('Flash is not supported on this camera.', 'bad');
-            }
-            return false;
+        const target = Boolean(enabled);
+        const track = getActiveVideoTrack();
+
+        if (track && typeof track.applyConstraints === 'function') {
+            try {
+                await track.applyConstraints({ advanced: [{ torch: target }] });
+                const settings = track.getSettings ? track.getSettings() : {};
+                // Treat explicit settings.torch===false as not yet engaged so retries continue
+                if (target && settings && settings.torch === false) {
+                    return false;
+                }
+                updateTorchBtnUI(target);
+                return true;
+            } catch { /* fallback below */ }
         }
+
+        if (scanner && scanner.isScanning && typeof scanner.applyVideoConstraints === 'function') {
+            try {
+                await scanner.applyVideoConstraints({ advanced: [{ torch: target }] });
+                updateTorchBtnUI(target);
+                return true;
+            } catch { /* handled below */ }
+        }
+
+        if (!silent) {
+            setCamStatus('Flash is not supported on this camera.', 'bad');
+        }
+        return false;
     }
 
-    async function populateSwitchCamInBackground() {
+    function scheduleAutoTorch() {
+        clearTorchTimers();
+        userDisabledTorch = false;
+
+        const attempt = async () => {
+            if (wizardState.step !== 1 || userDisabledTorch || torchOn) return;
+            await setTorch(true, true);
+        };
+
+        // Immediate try + staggered retries for Vivo / MediaTek / Snapdragon camera HAL warm-up
+        attempt();
+        [180, 480, 900, 1400].forEach((ms) => {
+            torchTimers.push(setTimeout(attempt, ms));
+        });
+    }
+
+    async function handleDecodedBarcode(rawText) {
+        if (scanLocked) return;
+        const code = String(rawText || '').replace(/\s+/g, '').trim();
+        if (!code) return;
+        scanLocked = true;
+        playBeep();
+        wizardState.docketNo = code;
+        const manualInp = document.getElementById('cdwManualDocket');
+        if (manualInp) manualInp.value = code;
+        setCamStatus(`Scanned: ${code}`, 'ok');
+        await stopCamera();
+        setTimeout(() => goToStep(2), 140);
+    }
+
+    async function populateSwitchCamInBackground(usedTrack) {
         try {
+            if (usedTrack && !preferredRearId) {
+                const s = usedTrack.getSettings ? usedTrack.getSettings() : {};
+                if (s && s.deviceId) preferredRearId = s.deviceId;
+            }
             if (!cameras.length && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
                 const devs = await navigator.mediaDevices.enumerateDevices();
                 cameras = devs.filter((d) => d.kind === 'videoinput').map((d) => ({ id: d.deviceId, label: d.label || '' }));
@@ -145,81 +239,184 @@
         } catch { /* ignore */ }
     }
 
-    async function startCamera(cameraConfig) {
-        if (scanner) await stopCamera();
-        scanLocked = false;
+    async function getNativeDetector() {
+        if (!('BarcodeDetector' in window)) return null;
+        if (nativeDetector) return nativeDetector;
+        const wanted = [
+            'code_128', 'code_39', 'code_93', 'ean_13', 'ean_8',
+            'upc_a', 'upc_e', 'itf', 'codabar', 'qr_code', 'data_matrix'
+        ];
+        try {
+            let formats = wanted;
+            if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+                const sup = await window.BarcodeDetector.getSupportedFormats();
+                formats = wanted.filter((f) => sup.includes(f));
+            }
+            if (!formats.length) return null;
+            nativeDetector = new window.BarcodeDetector({ formats });
+            return nativeDetector;
+        } catch {
+            return null;
+        }
+    }
 
-        if (!window.Html5Qrcode) {
-            setCamStatus('Barcode scanner library still loading — type Docket # below or try again.', 'bad');
-            return;
+    async function startNativeFastScanner(cameraConfig) {
+        const reader = document.getElementById('cdwBarcodeReader');
+        if (!reader || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+
+        const detector = await getNativeDetector();
+        if (!detector) return false;
+
+        const videoBase = typeof cameraConfig === 'string'
+            ? { deviceId: { exact: cameraConfig } }
+            : (preferredRearId ? { deviceId: { ideal: preferredRearId } } : { facingMode: { ideal: 'environment' } });
+
+        const videoConstraints = {
+            ...videoBase,
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+        };
+
+        let stream = null;
+        try {
+            // Try fast-path with continuous autofocus hint + torch hint directly at open time
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    ...videoConstraints,
+                    advanced: [{ torch: true }, { focusMode: 'continuous' }]
+                },
+                audio: false
+            });
+        } catch {
+            // Retry cleanly without advanced hints if driver rejects them during getUserMedia
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: videoConstraints,
+                audio: false
+            });
         }
 
-        setCamStatus('Opening rear camera...');
-        try {
-            const formats = window.Html5QrcodeSupportedFormats
-                ? [
-                    Html5QrcodeSupportedFormats.CODE_128,
-                    Html5QrcodeSupportedFormats.CODE_39,
-                    Html5QrcodeSupportedFormats.CODE_93,
-                    Html5QrcodeSupportedFormats.EAN_13,
-                    Html5QrcodeSupportedFormats.EAN_8,
-                    Html5QrcodeSupportedFormats.UPC_A,
-                    Html5QrcodeSupportedFormats.UPC_E,
-                    Html5QrcodeSupportedFormats.ITF,
-                    Html5QrcodeSupportedFormats.CODABAR,
-                    Html5QrcodeSupportedFormats.QR_CODE,
-                    Html5QrcodeSupportedFormats.DATA_MATRIX
-                ]
-                : undefined;
+        if (wizardState.step !== 1) {
+            stream.getTracks().forEach((t) => t.stop());
+            return true;
+        }
 
-            scanner = new window.Html5Qrcode('cdwBarcodeReader', {
-                formatsToSupport: formats,
-                experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-                verbose: false
-            });
+        nativeStream = stream;
+        reader.innerHTML =
+            `<video id="cdwLiveVideo" autoplay playsinline muted></video>` +
+            `<div class="cdw-scan-guide" aria-hidden="true"><span></span></div>`;
+        const video = document.getElementById('cdwLiveVideo');
+        if (video) {
+            video.srcObject = stream;
+            video.addEventListener('playing', () => {
+                if (!userDisabledTorch && !torchOn && wizardState.step === 1) {
+                    setTorch(true, true);
+                }
+            }, { once: true });
+            await video.play().catch(() => { /* autoplay guard */ });
+        }
 
-            await scanner.start(
-                cameraConfig,
-                {
-                    fps: 15,
-                    qrbox: (w, h) => ({
-                        width: Math.max(190, Math.floor(w * 0.84)),
-                        height: Math.max(100, Math.floor(Math.min(h * 0.48, 200)))
-                    }),
-                    aspectRatio: 1.333
-                },
-                async (decodedText) => {
-                    if (scanLocked) return;
-                    const code = String(decodedText || '').replace(/\s+/g, '').trim();
-                    if (!code) return;
-                    scanLocked = true;
-                    playBeep();
-                    wizardState.docketNo = code;
-                    const manualInp = document.getElementById('cdwManualDocket');
-                    if (manualInp) manualInp.value = code;
-                    setCamStatus(`Scanned: ${code}`, 'ok');
-                    await stopCamera();
-                    setTimeout(() => goToStep(2), 180);
-                },
-                () => { /* frame miss */ }
-            );
-
-            setCamStatus('Point camera at the printed docket barcode...');
-
-            // Auto-enable flash/torch immediately with the camera (retry once after 180ms for Android hardware)
-            const lit = await setTorch(true, true);
-            if (!lit) {
-                setTimeout(() => {
-                    if (scanner && scanner.isScanning && !torchOn && wizardState.step === 1) {
-                        setTorch(true, true);
-                    }
-                }, 180);
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+            // Check if fast-path already engaged torch, else run staggered retries
+            const st = track.getSettings ? track.getSettings() : {};
+            if (st && st.torch === true) {
+                updateTorchBtnUI(true);
+            } else {
+                scheduleAutoTorch();
             }
+            // Hint continuous autofocus for sharp instant barcode lock
+            try {
+                const caps = track.getCapabilities ? track.getCapabilities() : {};
+                if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+                    track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+                }
+            } catch { /* ignore */ }
+            populateSwitchCamInBackground(track);
+        }
 
-            // Populate camera list in background so startup has zero getCameras() delay
-            populateSwitchCamInBackground();
+        setCamStatus('Point camera at the printed docket barcode...');
+
+        let detecting = false;
+        nativeScanTimer = setInterval(async () => {
+            if (scanLocked || detecting || !video || video.readyState < 2) return;
+            detecting = true;
+            try {
+                const hits = await detector.detect(video);
+                if (hits && hits.length && hits[0].rawValue) {
+                    await handleDecodedBarcode(hits[0].rawValue);
+                }
+            } catch { /* frame error */ }
+            finally { detecting = false; }
+        }, 90);
+
+        return true;
+    }
+
+    async function startHtml5QrcodeFallback(cameraConfig) {
+        if (!window.Html5Qrcode) {
+            setCamStatus('Barcode scanner unavailable — type Docket # below.', 'bad');
+            return;
+        }
+        const formats = window.Html5QrcodeSupportedFormats
+            ? [
+                Html5QrcodeSupportedFormats.CODE_128,
+                Html5QrcodeSupportedFormats.CODE_39,
+                Html5QrcodeSupportedFormats.CODE_93,
+                Html5QrcodeSupportedFormats.EAN_13,
+                Html5QrcodeSupportedFormats.EAN_8,
+                Html5QrcodeSupportedFormats.UPC_A,
+                Html5QrcodeSupportedFormats.UPC_E,
+                Html5QrcodeSupportedFormats.ITF,
+                Html5QrcodeSupportedFormats.CODABAR,
+                Html5QrcodeSupportedFormats.QR_CODE,
+                Html5QrcodeSupportedFormats.DATA_MATRIX
+            ]
+            : undefined;
+
+        scanner = new window.Html5Qrcode('cdwBarcodeReader', {
+            formatsToSupport: formats,
+            experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+            verbose: false
+        });
+
+        await scanner.start(
+            cameraConfig,
+            {
+                fps: 15,
+                qrbox: (w, h) => ({
+                    width: Math.max(190, Math.floor(w * 0.84)),
+                    height: Math.max(100, Math.floor(Math.min(h * 0.48, 200)))
+                })
+            },
+            (decodedText) => handleDecodedBarcode(decodedText),
+            () => { /* frame miss */ }
+        );
+
+        setCamStatus('Point camera at the printed docket barcode...');
+        scheduleAutoTorch();
+        populateSwitchCamInBackground(getActiveVideoTrack());
+    }
+
+    async function startCamera(cameraConfig) {
+        if (nativeStream || scanner) await stopCamera();
+        scanLocked = false;
+        userDisabledTorch = false;
+        setCamStatus('Opening rear camera...');
+
+        try {
+            // Fast path: native getUserMedia + hardware BarcodeDetector (much faster on Android Chrome / Vivo V70)
+            const startedNative = await startNativeFastScanner(cameraConfig);
+            if (startedNative) return;
+            await startHtml5QrcodeFallback(cameraConfig);
         } catch (err) {
             const msg = String(err?.message || err);
+            // If native failed with something other than permission denial, try fallback once
+            if (!/Permission|NotAllowed/i.test(msg) && window.Html5Qrcode) {
+                try {
+                    await startHtml5QrcodeFallback(cameraConfig);
+                    return;
+                } catch { /* show error below */ }
+            }
             setCamStatus(
                 /Permission|NotAllowed/i.test(msg)
                     ? 'Camera permission denied — allow camera or type Docket # below.'
@@ -230,11 +427,7 @@
     }
 
     async function launchCameraAuto() {
-        if (!window.Html5Qrcode) {
-            setCamStatus('Scanner loading — wait 1 sec or type Docket # below.', 'bad');
-            return;
-        }
-        // Start rear camera DIRECTLY — skip slow pre-start getCameras() call
+        // Open rear camera directly — zero pre-start getCameras() delay
         if (cameras.length && cameras[currentCamIdx]?.id) {
             await startCamera(cameras[currentCamIdx].id);
         } else {
@@ -243,7 +436,14 @@
     }
 
     async function toggleTorch() {
-        await setTorch(!torchOn, false);
+        const next = !torchOn;
+        if (!next) {
+            userDisabledTorch = true;
+            clearTorchTimers();
+        } else {
+            userDisabledTorch = false;
+        }
+        await setTorch(next, false);
     }
 
     function updateStepHeader() {

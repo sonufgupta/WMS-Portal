@@ -2572,8 +2572,26 @@ html, body, .app-container, .main-panel {
     align-items: center;
     justify-content: center;
 }
-#cdwBarcodeReader { width: 100%; }
+#cdwBarcodeReader { width: 100%; position: relative; }
 #cdwBarcodeReader video { width: 100% !important; height: auto !important; display: block; }
+#cdwLiveVideo { width: 100% !important; height: 224px !important; object-fit: cover !important; display: block; }
+.cdw-scan-guide {
+    position: absolute;
+    inset: 22% 10%;
+    border: 2px solid rgba(255, 255, 255, 0.72);
+    border-radius: 10px;
+    pointer-events: none;
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+}
+.cdw-scan-guide span {
+    display: block;
+    width: 100%;
+    height: 2px;
+    background: rgba(239, 68, 68, 0.85);
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+}
 .cdw-cam-tools { display: flex; gap: 8px; }
 .cdw-cam-tools > button { flex: 1; min-height: 36px; font-size: 0.76rem; }
 #cdwTorchBtn.active { background: var(--accent-amber-glow); color: var(--accent-amber); border-color: rgba(161,98,7,0.35); }
