@@ -839,7 +839,36 @@
         modal.classList.add('active');
     }
 
-    function openAiConfigModal() {
+    function isAiConnected() {
+        const customFn = (localStorage.getItem(LS_FN_URL) || '').trim();
+        return Boolean(getLocalGeminiKey() || (customFn && customFn !== DEFAULT_FN_URL));
+    }
+
+    function updateAiStatusPill() {
+        const pill = document.getElementById('btnDocketAiSetup');
+        if (!pill) return;
+        if (isAiConnected()) {
+            pill.textContent = 'AI Connected';
+            pill.classList.add('connected');
+            pill.title = 'Gemini Vision AI connected (password protected)';
+        } else {
+            pill.textContent = 'AI Setup';
+            pill.classList.remove('connected');
+            pill.title = 'Configure Gemini Vision AI (password protected)';
+        }
+    }
+
+    async function openAiConfigModal() {
+        const b = bridge();
+        if (!b || typeof b.verifyPasscode !== 'function') {
+            alert('Security check unavailable. Please wait a second and try again.');
+            return;
+        }
+        const authResult = await b.verifyPasscode('staff', 'Enter passcode to access AI Setup:');
+        if (authResult !== true) {
+            if (authResult === false) alert('Incorrect passcode! Access denied.');
+            return;
+        }
         const modal = document.getElementById('docketAiConfigModal');
         if (!modal) return;
         const fnInp = document.getElementById('dktCfgFnUrl');
@@ -887,16 +916,20 @@
             saveCfgBtn.addEventListener('click', () => {
                 const fnUrl = (document.getElementById('dktCfgFnUrl')?.value || '').trim();
                 const gemKey = (document.getElementById('dktCfgGeminiKey')?.value || '').trim();
-                if (fnUrl) localStorage.setItem(LS_FN_URL, fnUrl);
+                const hasCustomFn = Boolean(fnUrl && fnUrl !== DEFAULT_FN_URL);
+                if (hasCustomFn) localStorage.setItem(LS_FN_URL, fnUrl);
                 else localStorage.removeItem(LS_FN_URL);
                 if (gemKey) localStorage.setItem(LS_LOCAL_KEY, gemKey);
                 else localStorage.removeItem(LS_LOCAL_KEY);
+                updateAiStatusPill();
                 document.getElementById('docketAiConfigModal')?.classList.remove('active');
                 setStatus(
                     gemKey
                         ? '<span>AI settings saved locally — ready to scan dockets with Gemini Vision!</span>'
-                        : '<span>Cloud Function URL saved — ready once deployed on Firebase Blaze.</span>',
-                    'ok'
+                        : hasCustomFn
+                            ? '<span>Cloud Function URL saved — ready once deployed on Firebase Blaze.</span>'
+                            : '<span>AI settings cleared.</span>',
+                    gemKey || hasCustomFn ? 'ok' : 'info'
                 );
             });
         }
@@ -1045,10 +1078,12 @@
     window.__wmsDocketOnAuthReady = function () {
         attachFirebaseListener();
         renderPendingQueue();
+        updateAiStatusPill();
     };
 
     window.__wmsDocketRefresh = function () {
         renderPendingQueue();
+        updateAiStatusPill();
     };
 
     // Expose pure matcher helper for testing
@@ -1061,6 +1096,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         pendingList = loadLocalPending();
         bindUI();
+        updateAiStatusPill();
         renderPendingQueue();
         const b = bridge();
         if (b && b.isFirebaseReady()) attachFirebaseListener();

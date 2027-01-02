@@ -12351,7 +12351,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } catch (e) { console.warn('Could not get auth token:', e); }
             return '';
-        }
+        },
+        verifyPasscode: (role, message) => verifyWmsPasscode(role, message)
     };
 
     onWmsAuthenticated(() => {

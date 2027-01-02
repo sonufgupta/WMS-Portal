@@ -2735,7 +2735,8 @@ html, body, .app-container, .main-panel {
 [data-theme="dark"] .cdw-btn-save { color: #141413; }
 
 /* ---------- 13. GOOGLE DRIVE DOCKET PHOTO BACKUP ---------- */
-#docketDriveStatusPill.connected {
+#docketDriveStatusPill.connected,
+#btnDocketAiSetup.connected {
     background: var(--accent-emerald-glow);
     border-color: rgba(21, 128, 61, 0.35);
     color: var(--accent-emerald);
