@@ -12326,7 +12326,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     docketBoxes: row.docketBoxes ?? null,
                     docketWeightKg: row.docketWeightKg ?? null,
                     docketDriveUrl: String(row.docketDriveUrl || ''),
-                    docketDriveFileId: String(row.docketDriveFileId || '')
+                    docketDriveFileId: String(row.docketDriveFileId || ''),
+                    eventAt: Number(row.eventAt) || 0,
+                    timestamp: String(row.timestamp || '')
                 };
             });
         },

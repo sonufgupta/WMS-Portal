@@ -113,8 +113,40 @@
         el.className = `cdw-cam-status ${tone || ''}`;
     }
 
+    async function setTorch(enabled, silent) {
+        if (!scanner || !scanner.isScanning) return false;
+        const torchBtn = document.getElementById('cdwTorchBtn');
+        try {
+            await scanner.applyVideoConstraints({ advanced: [{ torch: Boolean(enabled) }] });
+            torchOn = Boolean(enabled);
+            if (torchBtn) {
+                torchBtn.classList.toggle('active', torchOn);
+                torchBtn.textContent = torchOn ? 'Flash On' : 'Flash';
+            }
+            return true;
+        } catch {
+            if (!silent) {
+                setCamStatus('Flash is not supported on this camera.', 'bad');
+            }
+            return false;
+        }
+    }
+
+    async function populateSwitchCamInBackground() {
+        try {
+            if (!cameras.length && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                const devs = await navigator.mediaDevices.enumerateDevices();
+                cameras = devs.filter((d) => d.kind === 'videoinput').map((d) => ({ id: d.deviceId, label: d.label || '' }));
+                const backIdx = cameras.findIndex((c) => /back|rear|environment/i.test(c.label || ''));
+                currentCamIdx = backIdx >= 0 ? backIdx : Math.max(0, cameras.length - 1);
+            }
+            const switchBtn = document.getElementById('cdwSwitchCamBtn');
+            if (switchBtn) switchBtn.style.display = cameras.length > 1 ? 'inline-flex' : 'none';
+        } catch { /* ignore */ }
+    }
+
     async function startCamera(cameraConfig) {
-        await stopCamera();
+        if (scanner) await stopCamera();
         scanLocked = false;
 
         if (!window.Html5Qrcode) {
@@ -122,7 +154,7 @@
             return;
         }
 
-        setCamStatus('Starting rear camera...');
+        setCamStatus('Opening rear camera...');
         try {
             const formats = window.Html5QrcodeSupportedFormats
                 ? [
@@ -149,7 +181,7 @@
             await scanner.start(
                 cameraConfig,
                 {
-                    fps: 12,
+                    fps: 15,
                     qrbox: (w, h) => ({
                         width: Math.max(190, Math.floor(w * 0.84)),
                         height: Math.max(100, Math.floor(Math.min(h * 0.48, 200)))
@@ -173,6 +205,19 @@
             );
 
             setCamStatus('Point camera at the printed docket barcode...');
+
+            // Auto-enable flash/torch immediately with the camera (retry once after 180ms for Android hardware)
+            const lit = await setTorch(true, true);
+            if (!lit) {
+                setTimeout(() => {
+                    if (scanner && scanner.isScanning && !torchOn && wizardState.step === 1) {
+                        setTorch(true, true);
+                    }
+                }, 180);
+            }
+
+            // Populate camera list in background so startup has zero getCameras() delay
+            populateSwitchCamInBackground();
         } catch (err) {
             const msg = String(err?.message || err);
             setCamStatus(
@@ -189,38 +234,16 @@
             setCamStatus('Scanner loading — wait 1 sec or type Docket # below.', 'bad');
             return;
         }
-        try {
-            if (!cameras.length && window.Html5Qrcode.getCameras) {
-                cameras = await window.Html5Qrcode.getCameras();
-                const backIdx = cameras.findIndex((c) => /back|rear|environment/i.test(c.label || ''));
-                currentCamIdx = backIdx >= 0 ? backIdx : Math.max(0, cameras.length - 1);
-            }
-            const switchBtn = document.getElementById('cdwSwitchCamBtn');
-            if (switchBtn) switchBtn.style.display = cameras.length > 1 ? 'inline-flex' : 'none';
-            if (cameras.length) {
-                await startCamera(cameras[currentCamIdx].id);
-            } else {
-                await startCamera({ facingMode: 'environment' });
-            }
-        } catch {
+        // Start rear camera DIRECTLY — skip slow pre-start getCameras() call
+        if (cameras.length && cameras[currentCamIdx]?.id) {
+            await startCamera(cameras[currentCamIdx].id);
+        } else {
             await startCamera({ facingMode: 'environment' });
         }
     }
 
     async function toggleTorch() {
-        if (!scanner || !scanner.isScanning) return;
-        const torchBtn = document.getElementById('cdwTorchBtn');
-        try {
-            const next = !torchOn;
-            await scanner.applyVideoConstraints({ advanced: [{ torch: next }] });
-            torchOn = next;
-            if (torchBtn) {
-                torchBtn.classList.toggle('active', torchOn);
-                torchBtn.textContent = torchOn ? 'Flash On' : 'Flash';
-            }
-        } catch {
-            setCamStatus('Flash is not supported on this camera.', 'bad');
-        }
+        await setTorch(!torchOn, false);
     }
 
     function updateStepHeader() {
@@ -870,7 +893,30 @@
         });
     }
 
-    /* ---------------- Pending Outbound Cards (Missing Docket or Photo) ---------------- */
+    /* ---------------- Pending Outbound Cards (Missing Docket or Photo, from 1 Jan 2027 IST) ---------------- */
+    const PENDING_START_AT = Date.parse('2027-01-01T00:00:00+05:30');
+
+    function getDispatchTimeMs(disp) {
+        const ev = Number(disp?.eventAt || 0);
+        if (Number.isFinite(ev) && ev > 1e12) return ev;
+        const idStr = String(disp?.id || '').trim();
+        if (/^\d{13}$/.test(idStr)) return Number(idStr);
+        const tsRaw = String(disp?.timestamp || '').replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
+        if (tsRaw) {
+            // Try direct parse (handles "01 Jan 2027 06:57:18 PM")
+            const parsed = Date.parse(tsRaw);
+            if (Number.isFinite(parsed) && parsed > 0) return parsed;
+            // Handle "DD/MM/YYYY" or "DD-MM-YYYY"
+            const m = tsRaw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+            if (m) {
+                const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T00:00:00+05:30`;
+                const p2 = Date.parse(iso);
+                if (Number.isFinite(p2) && p2 > 0) return p2;
+            }
+        }
+        return 0;
+    }
+
     function isValidDriveUrl(url) {
         return /^https:\/\/drive\.google\.com\//i.test(String(url || '').trim());
     }
@@ -879,6 +925,7 @@
         const b = bridge();
         if (!b || !b.getOutboundSummaries) return [];
         return b.getOutboundSummaries()
+            .filter((disp) => getDispatchTimeMs(disp) >= PENDING_START_AT)
             .map((disp) => {
                 const key = String(disp.id || '');
                 const up = cardUploads.get(key) || null;
@@ -900,6 +947,7 @@
         if (badge) {
             badge.textContent = `Pending: ${pending.length}`;
             badge.classList.toggle('has-items', pending.length > 0);
+            badge.title = 'Outbound cards from 1 Jan 2027 missing docket number or photo';
         }
         if (title) {
             title.textContent = pending.length
@@ -920,7 +968,7 @@
 
         const stripHtml =
             `<div class="pend-summary-strip">` +
-            `<span>${pending.length} card${pending.length === 1 ? '' : 's'} missing docket or photo</span>` +
+            `<span>Since 1 Jan 2027 · ${pending.length} pending</span>` +
             (nextReady
                 ? `<button type="button" class="pend-row-btn" data-open-pending-card="${esc(nextReady.disp.id)}" data-start-step="${nextStep}">Next Card →</button>`
                 : `<span>Uploading…</span>`) +
