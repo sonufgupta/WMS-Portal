@@ -273,25 +273,26 @@
     function buildDocketPrompt(isSecondPass) {
         const parties = getKnownPartyNames();
         const partyHint = parties.length
-            ? `Known receiver shop names for spelling help ONLY (if handwritten name closely matches one, use its clean spelling; otherwise transcribe literally; NEVER guess from this list if it doesn't match): ${parties.join(' | ')}`
+            ? `Known receiver shop names for spelling help ONLY (if handwritten letters clearly match one, use its clean spelling; otherwise transcribe literally; NEVER pick a name from this list if it does not clearly match): ${parties.join(' | ')}`
             : '';
         return [
             'You are reading a photo of an Indian courier shipping docket / POD copy / thermal B2B label.',
             isSecondPass
                 ? 'This image has been rotated upright. Read every printed and handwritten character carefully.'
                 : 'The photo may be rotated 90, 180, or 270 degrees. First determine how many degrees CLOCKWISE (0, 90, 180, or 270) the image must be rotated so the printed courier logo (XPRESSBEES / DELHIVERY SPOTON) is upright at the top and readable left-to-right.',
+            'Critical accuracy rule: Transcribe ONLY what is actually visible in THIS image. If any field (partyName, pincode, boxCount, weightKg, docketNo) is blurry, cut off, or unreadable, return "" (empty string) or null — NEVER guess or invent values!',
             'Critical layout rules for XPRESSBEES handwritten POD slips:',
             '- "Receiver" (under CONSIGNEE DETAILS, right half) is the partyName. NEVER return GEONIX (the sender).',
-            '- "Pincode" (under CONSIGNEE DETAILS) is the 6-digit receiver pincode.',
+            '- "Pincode" (under CONSIGNEE DETAILS) is the 6-digit receiver pincode. NEVER return the sender pincode (CONSIGNOR DETAILS).',
             '- Under "SHIPMENT DETAILS":',
-            '  * "Dimensions (cm)" contains L×B×H like 39x32x21 or 48x47x35 — IGNORE for weight.',
-            '  * "Actual weight (kg)" is the rightmost cell DIRECTLY RIGHT of Dimensions (cm). It holds ONE handwritten number like 114, 220, 127. Read those handwritten digits LITERALLY!',
-            '  * NEVER compute volumetric weight (L×B×H/divisor). NEVER confuse "Declared Value" (e.g. 58410, 206500, 86730) with weight!',
-            '  * "Total Pkgs" (e.g. 60 BOX, 20 BOX, 08 BOX) is boxCount (integer only).',
-            '- The barcode number (e.g. 91697209127) is docketNo.',
+            '  * "Dimensions (cm)" contains L×B×H measurements — IGNORE for weight.',
+            '  * "Actual weight (kg)" is the rightmost cell DIRECTLY RIGHT of Dimensions (cm). It holds ONE handwritten number. Read those handwritten digits LITERALLY!',
+            '  * NEVER compute volumetric weight (L×B×H/divisor). NEVER confuse "Declared Value" (currency amount) with weight!',
+            '  * "Total Pkgs" (number + optional BOX text) is boxCount (integer only).',
+            '- The printed number directly below the barcode is docketNo.',
             'Critical layout rules for DELHIVERY SPOTON thermal labels:',
             '- "TO:" line has partyName and 6-digit pincode.',
-            '- "BOX:" / "COUNT" is boxCount. "WT:" is weightKg. Barcode number is docketNo.',
+            '- "BOX:" / "COUNT" is boxCount. "WT:" is weightKg. Printed barcode number is docketNo.',
             partyHint,
             'Return ONLY valid JSON with these exact keys:',
             '{',
@@ -483,7 +484,14 @@
         const normalized = normalizeExtracted(docketData);
         const match = findMatchResult(normalized);
 
-        if (match.status === 'auto_matched') {
+        const dupDisp = normalized.docketNo
+            ? (bridge()?.getOutboundSummaries() || []).find((d) => d.docketNo && d.docketNo === normalized.docketNo)
+            : null;
+        const dupPending = normalized.docketNo
+            ? pendingList.find((p) => p.docketNo && p.docketNo === normalized.docketNo)
+            : null;
+
+        if (match.status === 'auto_matched' && !dupDisp && !dupPending) {
             const disp = match.target.disp;
             const b = bridge();
             const ok = b && b.attachDocket(disp.id, {
@@ -506,7 +514,12 @@
             }
         }
 
-        // Unmatched or ambiguous → add to Pending Queue for Yes/No review
+        // Unmatched, ambiguous, or duplicate docket # → add to Pending Queue for Yes/No review
+        const pendingReason = dupDisp
+            ? `Duplicate Docket # (already on ${dupDisp.shopName}) — check photo & edit`
+            : dupPending
+                ? `Duplicate Docket # (already in Pending) — check photo & edit`
+                : match.reason;
         const item = {
             id: `dkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             createdAt: Date.now(),
@@ -518,14 +531,14 @@
             weightKg: normalized.weightKg,
             invoiceNo: normalized.invoiceNo,
             date: normalized.date,
-            reason: match.reason,
+            reason: pendingReason,
             thumb: thumbDataUrl || '',
             driveUrl: driveMeta?.fileUrl || '',
             driveFileId: driveMeta?.fileId || ''
         };
         savePendingList([...pendingList, item].slice(0, 80));
         setStatus(
-            `<span><strong>Moved to Unmatched Pending:</strong> ${esc(match.reason)}.</span>`,
+            `<span><strong>Moved to Unmatched Pending:</strong> ${esc(pendingReason)}.</span>`,
             'warn'
         );
         return { autoMatched: false, item };
@@ -762,7 +775,10 @@
                 return `
                     <div class="docket-pending-item" data-pending-id="${esc(item.id)}">
                         <div class="docket-pending-top">
-                            ${item.thumb ? `<img src="${esc(item.thumb)}" alt="Docket photo" class="docket-thumb" data-action="zoom-thumb">` : `<div class="docket-thumb-empty">📄</div>`}
+                            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0;">
+                                ${item.thumb ? `<img src="${esc(item.thumb)}" alt="Docket photo" class="docket-thumb" data-action="zoom-thumb">` : `<div class="docket-thumb-empty">📄</div>`}
+                                ${item.driveUrl ? `<a href="${esc(item.driveUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-docket-photo" style="font-size:0.62rem;padding:2px 6px;">HD ↗</a>` : ''}
+                            </div>
                             <div class="docket-pending-meta">
                                 <div class="docket-pending-head">
                                     <span class="docket-courier-pill">${esc(item.courierName || 'COURIER?')}</span>

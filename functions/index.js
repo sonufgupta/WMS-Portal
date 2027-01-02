@@ -411,11 +411,12 @@ exports.extractCourierDocket = onRequest(
       isSecondPass
         ? "This image has been rotated upright. Read every printed and handwritten character carefully."
         : "The photo may be rotated 90, 180, or 270 degrees. First determine rotationNeededCW (0, 90, 180, or 270 degrees clockwise) so the courier logo is upright at the top.",
+      "Critical accuracy rule: Transcribe ONLY what is visible in THIS image. If any field is blurry or unreadable, return empty string or null — NEVER guess or invent values.",
       "Critical layout rules for XPRESSBEES handwritten POD slips:",
       "- Receiver (under CONSIGNEE DETAILS) is partyName. NEVER return GEONIX (sender).",
-      "- Pincode (under CONSIGNEE DETAILS) is the 6-digit receiver pincode.",
-      "- Under SHIPMENT DETAILS: Dimensions (cm) is LxBxH (IGNORE for weight). Actual weight (kg) is the rightmost cell DIRECTLY RIGHT of Dimensions — read handwritten digits LITERALLY (e.g. 114, 220, 127). NEVER compute volumetric weight! NEVER confuse Declared Value with weight!",
-      "- Total Pkgs (e.g. 60 BOX) is boxCount (integer only). Barcode number is docketNo.",
+      "- Pincode (under CONSIGNEE DETAILS) is the 6-digit receiver pincode. NEVER return sender pincode.",
+      "- Under SHIPMENT DETAILS: Dimensions (cm) is LxBxH (IGNORE for weight). Actual weight (kg) is the rightmost cell DIRECTLY RIGHT of Dimensions — read handwritten digits LITERALLY. NEVER compute volumetric weight! NEVER confuse Declared Value with weight!",
+      "- Total Pkgs is boxCount (integer only). The printed number below the barcode is docketNo.",
       "Critical layout rules for DELHIVERY SPOTON thermal labels:",
       "- TO: has partyName and 6-digit pincode. BOX:/COUNT is boxCount. WT: is weightKg. Barcode is docketNo.",
       partyHint,
