@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02a">
+    <link rel="stylesheet" href="style.css?v=2027-01-02b">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -657,7 +657,7 @@
                             </div>
 
                             <input type="file" id="docketCameraInput" accept="image/*" capture="environment" style="display:none;">
-                            <input type="file" id="docketGalleryInput" accept="image/*" style="display:none;">
+                            <input type="file" id="docketGalleryInput" accept="image/*" multiple style="display:none;">
 
                             <div class="docket-action-row">
                                 <button type="button" class="btn-primary docket-btn-cam" id="btnDocketCamera">
@@ -667,7 +667,7 @@
                                     </svg>
                                     <span>Capture Docket</span>
                                 </button>
-                                <button type="button" class="btn-secondary" id="btnDocketGallery">Upload Photo</button>
+                                <button type="button" class="btn-secondary" id="btnDocketGallery">Upload Photos</button>
                                 <button type="button" class="btn-secondary" id="btnDocketManual">Manual Entry</button>
                             </div>
 
@@ -1765,7 +1765,7 @@
     <script src="app.js?v=2027-01-02a" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
-    <script src="docket-scanner.js?v=2027-01-02b" defer></script>
+    <script src="docket-scanner.js?v=2027-01-02c" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">

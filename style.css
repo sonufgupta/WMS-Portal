@@ -2212,6 +2212,25 @@ html, body, .app-container, .main-panel {
     gap: 10px;
     width: 100%;
 }
+.docket-queue-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-color);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.docket-queue-strip .q-more {
+    font-weight: 600;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+}
 .docket-pending-item {
     background: var(--bg-primary);
     border: 1px solid var(--border-color);

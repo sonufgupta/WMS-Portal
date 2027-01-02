@@ -431,7 +431,7 @@
         }
     }
 
-    function savePendingList(list) {
+    function savePendingList(list, forceRerender) {
         pendingList = Array.isArray(list) ? list : [];
         try {
             localStorage.setItem(LS_PENDING_CACHE, JSON.stringify(pendingList));
@@ -444,7 +444,7 @@
                 console.warn('Could not sync unmatched_dockets:', err);
             });
         }
-        renderPendingQueue();
+        renderPendingQueue(forceRerender);
     }
 
     function attachFirebaseListener() {
@@ -519,7 +519,7 @@
             reason: match.reason,
             thumb: thumbDataUrl || ''
         };
-        savePendingList([item, ...pendingList].slice(0, 80));
+        savePendingList([...pendingList, item].slice(0, 80));
         setStatus(
             `<span><strong>Moved to Unmatched Pending:</strong> ${esc(match.reason)}.</span>`,
             'warn'
@@ -527,14 +527,11 @@
         return { autoMatched: false, item };
     }
 
-    async function handleFileSelected(file) {
-        if (!file || isBusy) return;
-        isBusy = true;
-        setStatus('<span class="docket-spinner"></span><span>Reading docket with Gemini Vision AI...</span>', 'info');
-
+    async function processSingleImageFile(file, progressPrefix, isBatch) {
         let full = null;
         let thumb = null;
         try {
+            setStatus(`<span class="docket-spinner"></span><span>${progressPrefix}Reading docket with Gemini Vision AI...</span>`, 'info');
             [full, thumb] = await Promise.all([
                 readAndCompressImage(file, 2048, 0.92),
                 readAndCompressImage(file, 220, 0.72)
@@ -543,7 +540,7 @@
 
             // Auto-rotate sideways/upside-down slips (like Xpressbees POD photos) upright and re-read once!
             if (extracted.rotationNeededCW && extracted.rotationNeededCW !== 0) {
-                setStatus('<span class="docket-spinner"></span><span>Auto-rotating slip upright &amp; double-checking digits...</span>', 'info');
+                setStatus(`<span class="docket-spinner"></span><span>${progressPrefix}Auto-rotating slip upright &amp; checking digits...</span>`, 'info');
                 const [rotFull, rotThumb] = await Promise.all([
                     rotateDataUrl(full.dataUrl, extracted.rotationNeededCW, 2048, 0.92),
                     rotateDataUrl(thumb.dataUrl, extracted.rotationNeededCW, 220, 0.72)
@@ -551,7 +548,6 @@
                 thumb = rotThumb;
                 try {
                     const pass2 = await extractDocketFromImage(rotFull.base64, rotFull.mimeType, true);
-                    // Prefer pass2 upright values whenever non-empty
                     extracted = {
                         ...extracted,
                         courierName: pass2.courierName || extracted.courierName,
@@ -568,33 +564,73 @@
                 }
             }
 
-            processExtractedDocket(extracted, thumb.dataUrl);
+            const result = processExtractedDocket(extracted, thumb.dataUrl);
+            return result.autoMatched ? 'auto' : 'pending';
         } catch (err) {
             const msg = String(err?.message || err);
             console.warn('Docket AI extract failed:', msg);
-            if (/Failed to fetch|NetworkError|404|CORS|GEMINI_API_KEY|NO_AUTH_TOKEN|500|403/i.test(msg)) {
-                setStatus(
-                    `<span>AI extraction isn't active yet (${esc(msg.slice(0, 90))}). Tap <strong>AI Setup</strong> to connect Cloud Function / Free Gemini Key, or use <strong>Manual</strong>.</span>`,
-                    'bad'
-                );
-                openManualModal({}, thumb ? thumb.dataUrl : '');
-            } else {
-                setStatus(`<span><strong>Scan failed:</strong> ${esc(msg.slice(0, 140))} — you can enter details manually below.</span>`, 'bad');
-                openManualModal({}, thumb ? thumb.dataUrl : '');
+            if (!isBatch) {
+                if (/Failed to fetch|NetworkError|404|CORS|GEMINI_API_KEY|NO_AUTH_TOKEN|500|403/i.test(msg)) {
+                    setStatus(
+                        `<span>AI extraction isn't active yet (${esc(msg.slice(0, 90))}). Tap <strong>AI Setup</strong> to connect Cloud Function / Free Gemini Key, or use <strong>Manual</strong>.</span>`,
+                        'bad'
+                    );
+                    openManualModal({}, thumb ? thumb.dataUrl : '');
+                } else {
+                    setStatus(`<span><strong>Scan failed:</strong> ${esc(msg.slice(0, 140))} — you can enter details manually below.</span>`, 'bad');
+                    openManualModal({}, thumb ? thumb.dataUrl : '');
+                }
+            }
+            return 'failed';
+        }
+    }
+
+    async function handleFilesSelected(fileList) {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length || isBusy) return;
+        isBusy = true;
+
+        const isBatch = files.length > 1;
+        let autoCount = 0;
+        let pendCount = 0;
+        let failCount = 0;
+
+        try {
+            for (let i = 0; i < files.length; i++) {
+                const prefix = isBatch ? `<strong>Photo ${i + 1}/${files.length}:</strong> ` : '';
+                const outcome = await processSingleImageFile(files[i], prefix, isBatch);
+                if (outcome === 'auto') autoCount++;
+                else if (outcome === 'pending') pendCount++;
+                else failCount++;
+
+                // Small breather between batch Gemini calls to avoid free-tier rate limits
+                if (isBatch && i < files.length - 1) {
+                    await new Promise((r) => setTimeout(r, 600));
+                }
+            }
+
+            if (isBatch) {
+                const parts = [`<strong>Done (${files.length} photos):</strong>`];
+                parts.push(`${autoCount} auto-matched`);
+                if (pendCount > 0) parts.push(`${pendCount} pending (review one by one below)`);
+                if (failCount > 0) parts.push(`${failCount} failed`);
+                const tone = failCount > 0 && autoCount === 0 && pendCount === 0 ? 'bad' : (pendCount > 0 ? 'warn' : 'ok');
+                setStatus(`<span>${parts.join(' · ')}</span>`, tone);
             }
         } finally {
             isBusy = false;
         }
     }
 
-    /* ---------------- Pending Queue Renderer ---------------- */
+    /* ---------------- Pending Queue Renderer (ONE card at a time, FIFO) ---------------- */
     const expandedShowAllIds = new Set();
+    let renderedPendingId = null;
 
     function buildChip(label, ok, extra) {
         return `<span class="docket-check-chip ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✕'} ${esc(label)}${extra ? ` <small>${esc(extra)}</small>` : ''}</span>`;
     }
 
-    function renderPendingQueue() {
+    function renderPendingQueue(forceRerender) {
         const container = document.getElementById('docketPendingList');
         const badge = document.getElementById('docketPendingCount');
         if (badge) {
@@ -604,16 +640,36 @@
         if (!container) return;
 
         if (!pendingList.length) {
+            renderedPendingId = null;
             container.innerHTML = '';
             container.style.display = 'none';
             return;
         }
         container.style.display = 'flex';
 
+        // Strict 1-card-at-a-time FIFO queue: always show ONLY pendingList[0]
+        const currentItem = pendingList[0];
+        const remainingCount = pendingList.length - 1;
+
+        // Don't wipe active typing if a background batch photo appended a new item at the end
+        if (!forceRerender && renderedPendingId === currentItem.id && container.querySelector('.docket-pending-item')) {
+            const strip = container.querySelector('.docket-queue-strip');
+            if (strip) {
+                strip.innerHTML = `<span>Unmatched 1 of ${pendingList.length}</span>` +
+                    (remainingCount > 0 ? `<span class="q-more">${remainingCount} more waiting</span>` : `<span class="q-more">Last one</span>`);
+            }
+            return;
+        }
+        renderedPendingId = currentItem.id;
+
         const b = bridge();
         const allDispatches = b ? b.getOutboundSummaries() : [];
 
-        container.innerHTML = pendingList
+        const stripHtml = `<div class="docket-queue-strip"><span>Unmatched 1 of ${pendingList.length}</span>` +
+            (remainingCount > 0 ? `<span class="q-more">${remainingCount} more waiting</span>` : `<span class="q-more">Last one</span>`) +
+            `</div>`;
+
+        container.innerHTML = stripHtml + [currentItem]
             .map((item) => {
                 const match = findMatchResult(item);
                 const showAll = expandedShowAllIds.has(item.id);
@@ -751,8 +807,8 @@
 
         if (btnCam && camInp) btnCam.addEventListener('click', () => { camInp.value = ''; camInp.click(); });
         if (btnGal && galInp) btnGal.addEventListener('click', () => { galInp.value = ''; galInp.click(); });
-        if (camInp) camInp.addEventListener('change', (e) => handleFileSelected(e.target.files?.[0]));
-        if (galInp) galInp.addEventListener('change', (e) => handleFileSelected(e.target.files?.[0]));
+        if (camInp) camInp.addEventListener('change', (e) => handleFilesSelected(e.target.files));
+        if (galInp) galInp.addEventListener('change', (e) => handleFilesSelected(e.target.files));
         if (btnManual) btnManual.addEventListener('click', () => openManualModal({}, ''));
         if (btnAiCfg) btnAiCfg.addEventListener('click', openAiConfigModal);
 
@@ -852,7 +908,7 @@
                     pendingList[idx] = edited;
                     if (expandedShowAllIds.has(pid)) expandedShowAllIds.delete(pid);
                     else expandedShowAllIds.add(pid);
-                    renderPendingQueue();
+                    renderPendingQueue(true);
                     return;
                 }
 
@@ -860,7 +916,7 @@
                     const m = findMatchResult(edited);
                     const next = [...pendingList];
                     next[idx] = { ...edited, reason: m.reason };
-                    savePendingList(next);
+                    savePendingList(next, true);
                     if (m.status === 'auto_matched') {
                         setStatus('<span>All 4 fields now match! Tap <strong>Yes — Match</strong> to attach tracking.</span>', 'ok');
                     }
@@ -870,8 +926,13 @@
                 if (action === 'reject') {
                     if (!confirm(`Remove pending docket ${edited.docketNo || ''} without matching?`)) return;
                     const next = pendingList.filter((x) => x.id !== pid);
-                    savePendingList(next);
-                    setStatus('<span>Pending docket removed.</span>', 'info');
+                    savePendingList(next, true);
+                    setStatus(
+                        next.length
+                            ? `<span>Pending docket skipped. <strong>${next.length}</strong> more to review below.</span>`
+                            : '<span>Pending docket skipped — all unmatched dockets reviewed!</span>',
+                        'info'
+                    );
                     return;
                 }
 
@@ -903,9 +964,12 @@
                     });
                     if (ok) {
                         const next = pendingList.filter((x) => x.id !== pid);
-                        savePendingList(next);
+                        savePendingList(next, true);
+                        const tail = next.length
+                            ? ` · <strong>${next.length}</strong> more waiting below.`
+                            : ' · All unmatched dockets done!';
                         setStatus(
-                            `<span><strong>Matched (Manual Yes):</strong> ${esc(edited.courierName || 'Courier')} <code class="font-mono">${esc(edited.docketNo)}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})</span>`,
+                            `<span><strong>Matched (Yes):</strong> ${esc(edited.courierName || 'Courier')} <code class="font-mono">${esc(edited.docketNo)}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})${tail}</span>`,
                             'ok'
                         );
                     }
