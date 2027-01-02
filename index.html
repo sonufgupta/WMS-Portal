@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <meta name="theme-color" content="#fafaf9">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap">
-    <link rel="stylesheet" href="style.css?v=2027-01-02l">
+    <link rel="stylesheet" href="style.css?v=2027-01-02m">
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
@@ -635,16 +635,26 @@
                             </div>
                         </div>
 
-                        <!-- Courier Docket Upload & Drive Backup Bar (Outbound History) -->
+                        <!-- Courier Docket Capture, Upload & Drive Backup Bar (Outbound History) -->
                         <div class="dashboard-card docket-scanner-card docket-compact-card" id="docketScannerCard">
+                            <input type="file" id="docketCameraInput" accept="image/*" capture="environment" style="display:none;">
                             <input type="file" id="docketGalleryInput" accept="image/*" multiple style="display:none;">
                             <div class="docket-compact-bar">
-                                <button type="button" class="btn-primary docket-btn-upload" id="btnDocketGallery">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
-                                    </svg>
-                                    <span>Upload Photos</span>
-                                </button>
+                                <div class="docket-compact-actions">
+                                    <button type="button" class="btn-primary docket-btn-capture" id="btnDocketMultiCam">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                            <circle cx="12" cy="13" r="3"/>
+                                        </svg>
+                                        <span>Capture Photos</span>
+                                    </button>
+                                    <button type="button" class="btn-secondary docket-btn-upload" id="btnDocketGallery">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                                        </svg>
+                                        <span>Upload Photos</span>
+                                    </button>
+                                </div>
                                 <div class="docket-compact-pills">
                                     <button type="button" class="docket-pending-badge" id="docketPendingCount" title="Review unmatched pending dockets">Pending: 0</button>
                                     <button type="button" class="btn-secondary btn-sm" id="docketDriveStatusPill" title="Connect Google Drive for free docket photo backup">Drive Setup</button>
@@ -1745,7 +1755,7 @@
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
     <script src="docket-drive.js?v=2027-01-02b" defer></script>
-    <script src="docket-scanner.js?v=2027-01-02j" defer></script>
+    <script src="docket-scanner.js?v=2027-01-02k" defer></script>
     <script src="card-docket-wizard.js?v=2027-01-02e" defer></script>
 
     <!-- Cloud Email Configuration -->
@@ -1852,6 +1862,37 @@
                 <button type="button" class="modal-close" data-close-docket-modal="docketPendingModal" aria-label="Close pending review">×</button>
             </div>
             <div class="docket-pending-list" id="docketPendingList" style="display:none;"></div>
+        </div>
+    </div>
+
+    <!-- Courier Docket: Live Multi-Shot Camera Capture Modal -->
+    <div class="modal-overlay" id="docketMultiCamModal">
+        <div class="dmc-shell">
+            <div class="dmc-top">
+                <span class="dmc-count-pill" id="dmcCountPill">0 Captured</span>
+                <div class="dmc-top-tools">
+                    <button type="button" class="dmc-tool-btn" id="dmcFlashBtn" style="display:none;">Flash</button>
+                    <button type="button" class="dmc-tool-btn" id="dmcFlipBtn" style="display:none;">Flip</button>
+                    <button type="button" class="dmc-tool-btn dmc-close-btn" id="dmcCloseBtn" aria-label="Close camera">×</button>
+                </div>
+            </div>
+            <div class="dmc-stage">
+                <video id="dmcVideo" autoplay playsinline muted></video>
+                <div class="dmc-flash" id="dmcFlashOverlay"></div>
+                <div class="dmc-fallback" id="dmcFallback">
+                    <p id="dmcFallbackMsg">Camera permission denied or unavailable. Use phone camera instead.</p>
+                    <button type="button" class="btn-primary" id="dmcNativeFallbackBtn">Open Phone Camera</button>
+                </div>
+            </div>
+            <div class="dmc-strip-wrap">
+                <div class="dmc-strip-empty" id="dmcStripEmpty">Tap shutter to capture multiple docket photos in a row</div>
+                <div class="dmc-strip" id="dmcThumbStrip"></div>
+            </div>
+            <div class="dmc-bottom">
+                <button type="button" class="dmc-side-btn dmc-clear-btn" id="dmcClearBtn">Cancel</button>
+                <button type="button" class="dmc-shutter-btn" id="dmcShutterBtn" aria-label="Capture photo"></button>
+                <button type="button" class="dmc-side-btn dmc-upload-btn" id="dmcUploadBtn" disabled>Upload (0)</button>
+            </div>
         </div>
     </div>
 

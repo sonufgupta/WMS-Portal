@@ -1078,6 +1078,11 @@
                 resetLbZoom(false);
                 return;
             }
+            const camModal = document.getElementById('docketMultiCamModal');
+            if (camModal && camModal.classList.contains('active')) {
+                dmcCloseModal(false);
+                return;
+            }
             const pendingModal = document.getElementById('docketPendingModal');
             if (pendingModal && pendingModal.classList.contains('active')) {
                 pendingModal.classList.remove('active');
@@ -1186,6 +1191,252 @@
         stage.addEventListener('pointercancel', endPointer);
     }
 
+    /* ---------------- Live Multi-Shot Camera Capture ---------------- */
+    const dmc = {
+        stream: null,
+        shots: [], // { file, url }
+        facingMode: 'environment',
+        torchOn: false,
+        audioCtx: null,
+        flashSupported: false
+    };
+
+    function dmcPlayShutterBeep() {
+        try {
+            if (navigator.vibrate) navigator.vibrate(45);
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            if (!dmc.audioCtx) dmc.audioCtx = new AC();
+            if (dmc.audioCtx.state === 'suspended') dmc.audioCtx.resume();
+            const osc = dmc.audioCtx.createOscillator();
+            const gain = dmc.audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(880, dmc.audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.09, dmc.audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, dmc.audioCtx.currentTime + 0.08);
+            osc.connect(gain);
+            gain.connect(dmc.audioCtx.destination);
+            osc.start();
+            osc.stop(dmc.audioCtx.currentTime + 0.09);
+        } catch { /* ignore */ }
+    }
+
+    function dmcStopStream() {
+        dmc.torchOn = false;
+        const flashBtn = document.getElementById('dmcFlashBtn');
+        if (flashBtn) { flashBtn.classList.remove('active'); flashBtn.textContent = 'Flash'; }
+        if (dmc.stream) {
+            dmc.stream.getTracks().forEach((t) => {
+                try { t.stop(); } catch { /* ignore */ }
+            });
+            dmc.stream = null;
+        }
+        const vid = document.getElementById('dmcVideo');
+        if (vid) vid.srcObject = null;
+    }
+
+    function dmcClearShots() {
+        dmc.shots.forEach((s) => {
+            try { URL.revokeObjectURL(s.url); } catch { /* ignore */ }
+        });
+        dmc.shots = [];
+        dmcRenderStrip();
+    }
+
+    function dmcRenderStrip() {
+        const countPill = document.getElementById('dmcCountPill');
+        const strip = document.getElementById('dmcThumbStrip');
+        const empty = document.getElementById('dmcStripEmpty');
+        const upBtn = document.getElementById('dmcUploadBtn');
+        const clearBtn = document.getElementById('dmcClearBtn');
+        const n = dmc.shots.length;
+
+        if (countPill) {
+            countPill.textContent = `${n} Captured`;
+            countPill.classList.toggle('has-shots', n > 0);
+        }
+        if (upBtn) {
+            upBtn.disabled = n === 0;
+            upBtn.textContent = `Upload (${n})`;
+        }
+        if (clearBtn) {
+            clearBtn.textContent = n > 0 ? 'Clear' : 'Cancel';
+        }
+        if (empty) empty.style.display = n === 0 ? 'block' : 'none';
+        if (strip) {
+            strip.innerHTML = dmc.shots
+                .map((s, idx) => (
+                    `<div class="dmc-thumb-item">` +
+                    `<img src="${esc(s.url)}" alt="Shot ${idx + 1}">` +
+                    `<span class="dmc-thumb-num">${idx + 1}</span>` +
+                    `<button type="button" class="dmc-thumb-del" data-dmc-del="${idx}" aria-label="Remove shot ${idx + 1}">×</button>` +
+                    `</div>`
+                ))
+                .join('');
+            strip.scrollLeft = strip.scrollWidth;
+        }
+    }
+
+    async function dmcStartCamera() {
+        dmcStopStream();
+        const vid = document.getElementById('dmcVideo');
+        const fb = document.getElementById('dmcFallback');
+        const fbMsg = document.getElementById('dmcFallbackMsg');
+        const shutter = document.getElementById('dmcShutterBtn');
+        const flashBtn = document.getElementById('dmcFlashBtn');
+        const flipBtn = document.getElementById('dmcFlipBtn');
+
+        if (fb) fb.classList.remove('active');
+        if (shutter) shutter.disabled = true;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if (fbMsg) fbMsg.textContent = 'Live multi-shot camera not supported here. Use Phone Camera instead.';
+            if (fb) fb.classList.add('active');
+            return;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: dmc.facingMode },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 }
+                },
+                audio: false
+            });
+            dmc.stream = stream;
+            if (vid) {
+                vid.srcObject = stream;
+                await vid.play().catch(() => { /* autoplay guard */ });
+            }
+            if (shutter) shutter.disabled = false;
+
+            const track = stream.getVideoTracks()[0];
+            const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+            dmc.flashSupported = Boolean(caps && caps.torch);
+            if (flashBtn) flashBtn.style.display = dmc.flashSupported ? 'inline-flex' : 'none';
+
+            if (flipBtn && navigator.mediaDevices.enumerateDevices) {
+                const devs = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+                const cams = devs.filter((d) => d.kind === 'videoinput');
+                flipBtn.style.display = cams.length > 1 ? 'inline-flex' : 'none';
+            }
+        } catch (err) {
+            const msg = String(err?.message || err);
+            if (fbMsg) {
+                fbMsg.textContent = /Permission|NotAllowed/i.test(msg)
+                    ? 'Camera permission denied — allow camera access or tap Open Phone Camera.'
+                    : 'Camera unavailable right now — tap Open Phone Camera instead.';
+            }
+            if (fb) fb.classList.add('active');
+            if (flashBtn) flashBtn.style.display = 'none';
+        }
+    }
+
+    async function dmcOpenModal() {
+        const modal = document.getElementById('docketMultiCamModal');
+        if (!modal) return;
+        dmcRenderStrip();
+        modal.classList.add('active');
+        await dmcStartCamera();
+    }
+
+    function dmcCloseModal(force) {
+        if (!force && dmc.shots.length > 0) {
+            if (!confirm(`Discard ${dmc.shots.length} captured photo${dmc.shots.length > 1 ? 's' : ''}?`)) return;
+        }
+        dmcStopStream();
+        if (force !== 'keep') dmcClearShots();
+        const modal = document.getElementById('docketMultiCamModal');
+        if (modal) modal.classList.remove('active');
+    }
+
+    function dmcSnapPhoto() {
+        const vid = document.getElementById('dmcVideo');
+        if (!vid || !vid.videoWidth || !vid.videoHeight) return;
+
+        // Subtle shutter flash + beep/vibrate
+        const flashEl = document.getElementById('dmcFlashOverlay');
+        if (flashEl) {
+            flashEl.classList.add('blink');
+            requestAnimationFrame(() => setTimeout(() => flashEl.classList.remove('blink'), 30));
+        }
+        dmcPlayShutterBeep();
+
+        const canvas = document.createElement('canvas');
+        canvas.width = vid.videoWidth;
+        canvas.height = vid.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob((blob) => {
+            if (!blob) return;
+            const file = new File([blob], `docket_cam_${Date.now()}_${dmc.shots.length + 1}.jpg`, { type: 'image/jpeg' });
+            const url = URL.createObjectURL(blob);
+            dmc.shots.push({ file, url });
+            dmcRenderStrip();
+        }, 'image/jpeg', 0.90);
+    }
+
+    async function dmcToggleFlash() {
+        if (!dmc.stream || !dmc.flashSupported) return;
+        const track = dmc.stream.getVideoTracks()[0];
+        if (!track) return;
+        try {
+            const next = !dmc.torchOn;
+            await track.applyConstraints({ advanced: [{ torch: next }] });
+            dmc.torchOn = next;
+            const btn = document.getElementById('dmcFlashBtn');
+            if (btn) {
+                btn.classList.toggle('active', next);
+                btn.textContent = next ? 'Flash On' : 'Flash';
+            }
+        } catch { /* ignore */ }
+    }
+
+    function bindMultiCamEvents() {
+        document.getElementById('btnDocketMultiCam')?.addEventListener('click', dmcOpenModal);
+        document.getElementById('dmcCloseBtn')?.addEventListener('click', () => dmcCloseModal(false));
+        document.getElementById('dmcShutterBtn')?.addEventListener('click', dmcSnapPhoto);
+        document.getElementById('dmcFlashBtn')?.addEventListener('click', dmcToggleFlash);
+        document.getElementById('dmcFlipBtn')?.addEventListener('click', async () => {
+            dmc.facingMode = dmc.facingMode === 'environment' ? 'user' : 'environment';
+            await dmcStartCamera();
+        });
+        document.getElementById('dmcClearBtn')?.addEventListener('click', () => {
+            if (dmc.shots.length > 0) {
+                if (confirm(`Clear all ${dmc.shots.length} captured photos?`)) dmcClearShots();
+            } else {
+                dmcCloseModal(true);
+            }
+        });
+        document.getElementById('dmcThumbStrip')?.addEventListener('click', (e) => {
+            const delBtn = e.target.closest('[data-dmc-del]');
+            if (!delBtn) return;
+            const idx = parseInt(delBtn.dataset.dmcDel, 10);
+            if (!Number.isFinite(idx) || !dmc.shots[idx]) return;
+            try { URL.revokeObjectURL(dmc.shots[idx].url); } catch { /* ignore */ }
+            dmc.shots.splice(idx, 1);
+            dmcRenderStrip();
+        });
+        document.getElementById('dmcNativeFallbackBtn')?.addEventListener('click', () => {
+            dmcCloseModal(true);
+            const camInp = document.getElementById('docketCameraInput');
+            if (camInp) { camInp.value = ''; camInp.click(); }
+        });
+        document.getElementById('dmcUploadBtn')?.addEventListener('click', () => {
+            if (!dmc.shots.length) return;
+            const files = dmc.shots.map((s) => s.file);
+            dmcStopStream();
+            dmcClearShots();
+            document.getElementById('docketMultiCamModal')?.classList.remove('active');
+            handleFilesSelected(files);
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && dmc.stream) dmcStopStream();
+        });
+    }
+
     /* ---------------- Event Wiring ---------------- */
     function bindUI() {
         const camInp = document.getElementById('docketCameraInput');
@@ -1201,6 +1452,7 @@
         if (galInp) galInp.addEventListener('change', (e) => handleFilesSelected(e.target.files));
         if (btnManual) btnManual.addEventListener('click', () => openManualModal({}, ''));
         if (btnAiCfg) btnAiCfg.addEventListener('click', openAiConfigModal);
+        bindMultiCamEvents();
 
         const btnPending = document.getElementById('docketPendingCount');
         const pendingModal = document.getElementById('docketPendingModal');
