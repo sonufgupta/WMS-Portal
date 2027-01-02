@@ -76,9 +76,11 @@
         if (isConfigured()) {
             pill.textContent = 'Drive Connected';
             pill.classList.add('connected');
+            pill.title = 'Google Drive photo backup connected (password protected)';
         } else {
             pill.textContent = 'Drive Setup';
             pill.classList.remove('connected');
+            pill.title = 'Connect Google Drive for free docket photo backup (password protected)';
         }
     }
 
@@ -149,7 +151,17 @@
         };
     }
 
-    function openDriveSetupModal() {
+    async function openDriveSetupModal() {
+        const b = bridge();
+        if (!b || typeof b.verifyPasscode !== 'function') {
+            alert('Security check unavailable. Please wait a second and try again.');
+            return;
+        }
+        const authResult = await b.verifyPasscode('staff', 'Enter passcode to access Drive Setup:');
+        if (authResult !== true) {
+            if (authResult === false) alert('Incorrect passcode! Access denied.');
+            return;
+        }
         const modal = document.getElementById('docketDriveConfigModal');
         if (!modal) return;
         const urlInp = document.getElementById('dktDriveWebAppUrl');

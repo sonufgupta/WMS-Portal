@@ -12189,7 +12189,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const openCloudEmail = document.getElementById('btnOpenEmailConfig');
     if (openCloudEmail && cloudEmailModal) {
-        openCloudEmail.addEventListener('click', () => {
+        openCloudEmail.addEventListener('click', async () => {
+            const authResult = await verifyWmsPasscode('staff', 'Enter passcode to access Email Configuration:');
+            if (authResult !== true) {
+                if (authResult === false) alert('Incorrect passcode! Access denied.');
+                return;
+            }
             cloudEmailModal.classList.add('active');
             if (isFirebaseConnected && db) {
                 db.ref('wms_data/email_config').once('value')
