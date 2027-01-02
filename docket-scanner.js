@@ -479,7 +479,7 @@
     }
 
     /* ---------------- Core Processing Flow ---------------- */
-    function processExtractedDocket(docketData, thumbDataUrl) {
+    function processExtractedDocket(docketData, thumbDataUrl, driveMeta) {
         const normalized = normalizeExtracted(docketData);
         const match = findMatchResult(normalized);
 
@@ -493,11 +493,13 @@
                 docketMatchMode: 'auto',
                 docketWeightKg: normalized.weightKg,
                 docketBoxes: normalized.boxCount,
-                docketInvoiceNo: normalized.invoiceNo || ''
+                docketInvoiceNo: normalized.invoiceNo || '',
+                docketDriveUrl: driveMeta?.fileUrl || '',
+                docketDriveFileId: driveMeta?.fileId || ''
             });
             if (ok) {
                 setStatus(
-                    `<span><strong>Auto-matched (4/4)</strong> — ${esc(normalized.courierName || 'Courier')} <code class="font-mono">${esc(normalized.docketNo || 'N/A')}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})</span>`,
+                    `<span><strong>Auto-matched (4/4)</strong> — ${esc(normalized.courierName || 'Courier')} <code class="font-mono">${esc(normalized.docketNo || 'N/A')}</code> → <strong>${esc(disp.shopName)}</strong> (${esc(disp.invoiceNo)})${driveMeta?.fileUrl ? ' · Saved to Drive' : ''}</span>`,
                     'ok'
                 );
                 return { autoMatched: true, disp };
@@ -517,7 +519,9 @@
             invoiceNo: normalized.invoiceNo,
             date: normalized.date,
             reason: match.reason,
-            thumb: thumbDataUrl || ''
+            thumb: thumbDataUrl || '',
+            driveUrl: driveMeta?.fileUrl || '',
+            driveFileId: driveMeta?.fileId || ''
         };
         savePendingList([...pendingList, item].slice(0, 80));
         setStatus(
@@ -536,6 +540,7 @@
                 readAndCompressImage(file, 2048, 0.92),
                 readAndCompressImage(file, 220, 0.72)
             ]);
+            let uploadSource = full;
             let extracted = await extractDocketFromImage(full.base64, full.mimeType, false);
 
             // Auto-rotate sideways/upside-down slips (like Xpressbees POD photos) upright and re-read once!
@@ -545,6 +550,7 @@
                     rotateDataUrl(full.dataUrl, extracted.rotationNeededCW, 2048, 0.92),
                     rotateDataUrl(thumb.dataUrl, extracted.rotationNeededCW, 220, 0.72)
                 ]);
+                uploadSource = rotFull;
                 thumb = rotThumb;
                 try {
                     const pass2 = await extractDocketFromImage(rotFull.base64, rotFull.mimeType, true);
@@ -564,7 +570,25 @@
                 }
             }
 
-            const result = processExtractedDocket(extracted, thumb.dataUrl);
+            // Optional free Google Drive upload (keeps Firebase RTDB light!)
+            let driveMeta = null;
+            if (window.__wmsDriveUpload && window.__wmsDriveUpload.isConfigured()) {
+                try {
+                    setStatus(`<span class="docket-spinner"></span><span>${progressPrefix}Saving photo to Google Drive...</span>`, 'info');
+                    const up = await window.__wmsDriveUpload.uploadDocketPhoto({
+                        base64: uploadSource.base64,
+                        mimeType: uploadSource.mimeType,
+                        shopName: extracted.partyName,
+                        invoiceNo: extracted.invoiceNo,
+                        docketNo: extracted.docketNo
+                    });
+                    if (up && up.ok) driveMeta = up;
+                } catch (upErr) {
+                    console.warn('Drive auto-upload skipped:', upErr);
+                }
+            }
+
+            const result = processExtractedDocket(extracted, thumb.dataUrl, driveMeta);
             return result.autoMatched ? 'auto' : 'pending';
         } catch (err) {
             const msg = String(err?.message || err);
@@ -960,7 +984,9 @@
                         docketMatchMode: 'manual',
                         docketWeightKg: edited.weightKg,
                         docketBoxes: edited.boxCount,
-                        docketInvoiceNo: edited.invoiceNo || ''
+                        docketInvoiceNo: edited.invoiceNo || '',
+                        docketDriveUrl: edited.driveUrl || '',
+                        docketDriveFileId: edited.driveFileId || ''
                     });
                     if (ok) {
                         const next = pendingList.filter((x) => x.id !== pid);

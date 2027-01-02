@@ -650,8 +650,9 @@
                                         <p>4-way match: Name · Boxes · Weight (±5%) · PIN</p>
                                     </div>
                                 </div>
-                                <div class="docket-head-right">
+                                <div class="docket-head-right" style="flex-wrap:wrap;">
                                     <span class="docket-pending-badge" id="docketPendingCount">Pending: 0</span>
+                                    <button type="button" class="btn-secondary btn-sm" id="docketDriveStatusPill" title="Connect Google Drive for free docket photo backup">Drive Setup</button>
                                     <button type="button" class="btn-secondary btn-sm" id="btnDocketAiSetup" title="Configure Gemini Vision AI">AI Setup</button>
                                 </div>
                             </div>
@@ -1762,11 +1763,12 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js" defer></script>
     <!-- PDF.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js" defer></script>
-    <script src="app.js?v=2027-01-02b" defer></script>
+    <script src="app.js?v=2027-01-02c" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <script src="camera-scanner.js?v=2027-01-01a" defer></script>
-    <script src="docket-scanner.js?v=2027-01-02c" defer></script>
-    <script src="card-docket-wizard.js?v=2027-01-02a" defer></script>
+    <script src="docket-drive.js?v=2027-01-02a" defer></script>
+    <script src="docket-scanner.js?v=2027-01-02d" defer></script>
+    <script src="card-docket-wizard.js?v=2027-01-02b" defer></script>
 
     <!-- Cloud Email Configuration -->
     <div class="modal-overlay" id="cloudEmailConfig">
@@ -1942,9 +1944,57 @@
                     <span class="cdw-match-hint" id="cdwWeightMatchHint"></span>
                     <button type="button" class="cdw-use-chip" id="cdwUseOrderWeightBtn" style="display:none;"></button>
                 </div>
+
+                <!-- Optional Docket Photo -> Saves straight to Google Drive (only link stored in Firebase) -->
+                <div class="cdw-photo-box">
+                    <div class="cdw-photo-box-top">
+                        <span id="cdwPhotoDriveHint">Optional — save docket photo to Google Drive</span>
+                        <button type="button" id="cdwOpenDriveSetupLink" style="background:none;border:none;padding:0;font-size:0.7rem;font-weight:700;text-decoration:underline;color:var(--text-primary);cursor:pointer;">Drive Setup</button>
+                    </div>
+                    <input type="file" id="cdwPhotoCameraInput" accept="image/*" capture="environment" style="display:none;">
+                    <input type="file" id="cdwPhotoGalleryInput" accept="image/*" style="display:none;">
+                    <div class="cdw-photo-btns">
+                        <button type="button" class="btn-secondary btn-sm" id="cdwPhotoBtn">📷 Take Photo</button>
+                        <button type="button" class="btn-secondary btn-sm" id="cdwPhotoGalleryBtn">Upload Photo</button>
+                    </div>
+                    <div class="cdw-photo-preview" id="cdwPhotoPreviewWrap">
+                        <img id="cdwPhotoPreviewImg" alt="Attached docket photo">
+                        <span>Ready to save to Drive</span>
+                        <button type="button" class="btn-unlink-docket" id="cdwPhotoRemoveBtn" title="Remove photo">×</button>
+                    </div>
+                </div>
+
                 <div class="cdw-footer-btns">
                     <button type="button" class="btn-secondary" data-cdw-back="3">← Back</button>
                     <button type="button" class="cdw-btn-save" id="cdwSaveBtn">✓ Save &amp; Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Google Drive Free Docket Photo Backup Setup Modal (Apps Script) -->
+    <div class="modal-overlay" id="docketDriveConfigModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Google Drive Photo Backup</h3>
+                <button type="button" class="modal-close" data-close-docket-modal="docketDriveConfigModal">×</button>
+            </div>
+            <div class="entry-form">
+                <p class="input-helper-text" style="line-height:1.5;">
+                    Photos seedha aapke <strong>Google Drive</strong> folder (<code class="font-mono">Geonix WMS Dockets/YYYY-MM</code>) mein save hongi — Firebase mein sirf link save hoga (<strong>₹0 · No Blaze Plan</strong>). Setup code repo mein hai: <code class="font-mono">google-apps-script/docket-drive-upload.gs</code>
+                </p>
+                <div class="form-group">
+                    <label for="dktDriveWebAppUrl">Google Apps Script Web App URL</label>
+                    <input type="text" id="dktDriveWebAppUrl" class="font-mono" placeholder="https://script.google.com/macros/s/.../exec">
+                </div>
+                <div class="form-group">
+                    <label for="dktDriveSecret">Optional Upload Secret (leave blank if unused)</label>
+                    <input type="password" id="dktDriveSecret" class="font-mono" placeholder="Optional secret matching script">
+                </div>
+                <p class="input-helper-text" id="dktDriveTestMsg"></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" data-close-docket-modal="docketDriveConfigModal">Cancel</button>
+                    <button type="button" class="btn-primary" id="btnSaveDocketDriveCfg">Save Drive URL</button>
                 </div>
             </div>
         </div>

@@ -6376,8 +6376,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                         <button type="button" class="btn-unlink-docket" data-id="${escapeHtmlAttr(row.id)}" title="Unlink tracking">×</button>
                                     </div>
                                 </div>
-                                ${(row.docketBoxes || row.docketWeightKg)
-                                    ? `<div class="docket-card-metrics font-mono">${row.docketBoxes ? `${escapeHtml(String(row.docketBoxes))} Boxes` : ''}${row.docketBoxes && row.docketWeightKg ? ' · ' : ''}${row.docketWeightKg ? `${escapeHtml(String(row.docketWeightKg))} kg` : ''}</div>`
+                                ${(row.docketBoxes || row.docketWeightKg || row.docketDriveUrl)
+                                    ? `<div class="docket-card-metrics font-mono">
+                                        <span>${row.docketBoxes ? `${escapeHtml(String(row.docketBoxes))} Boxes` : ''}${row.docketBoxes && row.docketWeightKg ? ' · ' : ''}${row.docketWeightKg ? `${escapeHtml(String(row.docketWeightKg))} kg` : ''}</span>
+                                        ${/^https:\/\/drive\.google\.com\//i.test(row.docketDriveUrl || '') ? `<a class="btn-view-docket-photo" href="${escapeHtmlAttr(row.docketDriveUrl)}" target="_blank" rel="noopener">View Photo ↗</a>` : ''}
+                                       </div>`
                                     : ''}
                                </div>`
                             : `<button type="button" class="btn-scan-card-docket" data-id="${escapeHtmlAttr(row.id)}">
@@ -7139,6 +7142,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     delete historyData[logIndex].docketWeightKg;
                     delete historyData[logIndex].docketBoxes;
                     delete historyData[logIndex].docketInvoiceNo;
+                    delete historyData[logIndex].docketDriveUrl;
+                    delete historyData[logIndex].docketDriveFileId;
                     saveOutboundHistory(historyData);
                     renderOutboundHistoryTable();
                 }
@@ -12313,7 +12318,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     docketNo: String(row.docketNo || ''),
                     docketCourier: String(row.docketCourier || row.courierName || ''),
                     docketBoxes: row.docketBoxes ?? null,
-                    docketWeightKg: row.docketWeightKg ?? null
+                    docketWeightKg: row.docketWeightKg ?? null,
+                    docketDriveUrl: String(row.docketDriveUrl || ''),
+                    docketDriveFileId: String(row.docketDriveFileId || '')
                 };
             });
         },
@@ -12329,6 +12336,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (info.docketWeightKg !== undefined && info.docketWeightKg !== null) historyData[idx].docketWeightKg = info.docketWeightKg;
             if (info.docketBoxes !== undefined && info.docketBoxes !== null) historyData[idx].docketBoxes = info.docketBoxes;
             if (info.docketInvoiceNo) historyData[idx].docketInvoiceNo = info.docketInvoiceNo;
+            if (info.docketDriveUrl) historyData[idx].docketDriveUrl = String(info.docketDriveUrl).trim();
+            if (info.docketDriveFileId) historyData[idx].docketDriveFileId = String(info.docketDriveFileId).trim();
             saveOutboundHistory(historyData);
             renderOutboundHistoryTable();
             return true;
@@ -12347,5 +12356,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     onWmsAuthenticated(() => {
         if (window.__wmsDocketOnAuthReady) window.__wmsDocketOnAuthReady();
+        if (window.__wmsDriveUpload && window.__wmsDriveUpload.onAuthReady) window.__wmsDriveUpload.onAuthReady();
     });
 });

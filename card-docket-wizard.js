@@ -369,6 +369,26 @@
                 }
             }
             updateWeightHint();
+            updatePhotoBoxUI();
+        }
+    }
+
+    function updatePhotoBoxUI() {
+        const previewWrap = document.getElementById('cdwPhotoPreviewWrap');
+        const previewImg = document.getElementById('cdwPhotoPreviewImg');
+        const hintEl = document.getElementById('cdwPhotoDriveHint');
+        const driveReady = !!(window.__wmsDriveUpload && window.__wmsDriveUpload.isConfigured());
+        if (wizardState.photoDataUrl) {
+            if (previewWrap) previewWrap.style.display = 'flex';
+            if (previewImg) previewImg.src = wizardState.photoDataUrl;
+        } else {
+            if (previewWrap) previewWrap.style.display = 'none';
+            if (previewImg) previewImg.src = '';
+        }
+        if (hintEl) {
+            hintEl.textContent = driveReady
+                ? 'Photo saves to your Google Drive (only link stored in Firebase)'
+                : 'Optional — connect Google Drive first to auto-save photos';
         }
     }
 
@@ -393,7 +413,10 @@
             docketNo: disp.docketNo || '',
             courierName: disp.docketCourier || '',
             boxCount: disp.docketBoxes ? String(disp.docketBoxes) : '',
-            weightKg: disp.docketWeightKg ? String(disp.docketWeightKg) : ''
+            weightKg: disp.docketWeightKg ? String(disp.docketWeightKg) : '',
+            photoDataUrl: '',
+            photoBase64: '',
+            photoMime: 'image/jpeg'
         };
 
         const shopEl = document.getElementById('cdwShopName');
@@ -416,6 +439,34 @@
         }
         wizardState.weightKg = String(wtVal);
 
+        const saveBtn = document.getElementById('cdwSaveBtn');
+        const origLabel = saveBtn ? saveBtn.textContent : '✓ Save & Close';
+        let driveUrl = activeDispatch.docketDriveUrl || '';
+        let driveFileId = activeDispatch.docketDriveFileId || '';
+
+        if (wizardState.photoBase64 && window.__wmsDriveUpload && window.__wmsDriveUpload.isConfigured()) {
+            if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Uploading photo to Drive...'; }
+            try {
+                const up = await window.__wmsDriveUpload.uploadDocketPhoto({
+                    base64: wizardState.photoBase64,
+                    mimeType: wizardState.photoMime || 'image/jpeg',
+                    shopName: activeDispatch.shopName,
+                    invoiceNo: activeDispatch.invoiceNo,
+                    docketNo: wizardState.docketNo
+                });
+                if (up && up.ok && up.fileUrl) {
+                    driveUrl = up.fileUrl;
+                    driveFileId = up.fileId || '';
+                } else if (up && up.error) {
+                    alert(`Tracking saved, but Drive upload failed: ${up.error}`);
+                }
+            } catch (err) {
+                alert(`Tracking saved, but Drive upload failed: ${String(err?.message || err)}`);
+            } finally {
+                if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = origLabel; }
+            }
+        }
+
         const boxesVal = parseInt(wizardState.boxCount, 10) || null;
         const b = bridge();
         const ok = b && b.attachDocket(activeDispatch.id, {
@@ -424,7 +475,9 @@
             docketBoxes: boxesVal,
             docketWeightKg: wtVal,
             docketMatchedAt: Date.now(),
-            docketMatchMode: 'scan'
+            docketMatchMode: 'scan',
+            docketDriveUrl: driveUrl,
+            docketDriveFileId: driveFileId
         });
 
         if (ok) {
@@ -435,9 +488,38 @@
         }
     }
 
+    async function handleWizardPhotoPick(file) {
+        if (!file || !window.__wmsDriveUpload) return;
+        try {
+            const compressed = await window.__wmsDriveUpload.compressPhotoFile(file, 1600, 0.84);
+            wizardState.photoDataUrl = compressed.dataUrl;
+            wizardState.photoBase64 = compressed.base64;
+            wizardState.photoMime = compressed.mimeType;
+            updatePhotoBoxUI();
+        } catch (err) {
+            alert('Could not load photo: ' + String(err?.message || err));
+        }
+    }
+
     function bindEvents() {
         const modal = document.getElementById('cardDocketWizardModal');
         if (!modal) return;
+
+        document.getElementById('cdwPhotoBtn')?.addEventListener('click', () => {
+            const inp = document.getElementById('cdwPhotoCameraInput');
+            if (inp) { inp.value = ''; inp.click(); }
+        });
+        document.getElementById('cdwPhotoGalleryBtn')?.addEventListener('click', () => {
+            const inp = document.getElementById('cdwPhotoGalleryInput');
+            if (inp) { inp.value = ''; inp.click(); }
+        });
+        document.getElementById('cdwPhotoCameraInput')?.addEventListener('change', (e) => handleWizardPhotoPick(e.target.files?.[0]));
+        document.getElementById('cdwPhotoGalleryInput')?.addEventListener('change', (e) => handleWizardPhotoPick(e.target.files?.[0]));
+        document.getElementById('cdwPhotoRemoveBtn')?.addEventListener('click', () => {
+            wizardState.photoDataUrl = '';
+            wizardState.photoBase64 = '';
+            updatePhotoBoxUI();
+        });
 
         document.getElementById('cdwCloseBtn')?.addEventListener('click', closeWizard);
         document.getElementById('cdwTorchBtn')?.addEventListener('click', toggleTorch);
