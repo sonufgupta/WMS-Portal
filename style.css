@@ -3374,3 +3374,73 @@ html, body, .app-container, .main-panel {
     }
 }
 
+/* ---------- 16. CARD BACKGROUND DRIVE UPLOAD PROGRESS RING ---------- */
+.docket-upload-slot {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 24px;
+}
+.card-up-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 4px;
+    border-radius: 99px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-color);
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+.card-up-pill.done {
+    background: var(--accent-emerald-glow);
+    border-color: rgba(21, 128, 61, 0.35);
+    color: var(--accent-emerald);
+}
+.card-up-pill.error {
+    background: var(--accent-rose-glow);
+    border-color: rgba(190, 18, 60, 0.35);
+    color: var(--accent-rose);
+    padding: 2px 8px;
+}
+.card-up-ring {
+    width: 20px;
+    height: 20px;
+    display: block;
+    flex-shrink: 0;
+    transform: rotate(-90deg);
+}
+.card-up-ring-bg {
+    fill: none;
+    stroke: var(--border-color);
+    stroke-width: 2.8;
+}
+.card-up-ring-fg {
+    fill: none;
+    stroke: var(--brand);
+    stroke-width: 2.8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.25s ease-out, stroke 0.2s ease;
+}
+.card-up-pill.done .card-up-ring-fg {
+    stroke: var(--accent-emerald);
+}
+.btn-retry-docket-upload {
+    background: var(--accent-rose);
+    color: #ffffff;
+    border: none;
+    border-radius: 99px;
+    padding: 2px 8px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    cursor: pointer;
+    line-height: 1.3;
+}
+[data-theme="dark"] .btn-retry-docket-upload {
+    color: #141413;
+}
+
+

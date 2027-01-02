@@ -109,46 +109,112 @@
         });
     }
 
-    async function uploadDocketPhoto({ base64, mimeType, shopName, invoiceNo, docketNo }) {
+    function uploadDocketPhoto({ base64, mimeType, shopName, invoiceNo, docketNo, onProgress }) {
         if (!isConfigured()) {
-            return { ok: false, skipped: true, error: 'Google Drive Web App URL not configured.' };
+            return Promise.resolve({ ok: false, skipped: true, error: 'Google Drive Web App URL not configured.' });
         }
         const cleanB64 = String(base64 || '').replace(/^data:[^;]+;base64,/, '').trim();
         if (!cleanB64) {
-            return { ok: false, error: 'Missing image data.' };
+            return Promise.resolve({ ok: false, error: 'Missing image data.' });
         }
 
-        // Send as text/plain to avoid CORS preflight rejection by Google Apps Script
-        const res = await fetch(driveConfig.webAppUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-                secret: driveConfig.secret || '',
-                imageBase64: cleanB64,
-                mimeType: mimeType || 'image/jpeg',
-                shopName: shopName || '',
-                invoiceNo: invoiceNo || '',
-                docketNo: docketNo || ''
-            })
+        const report = (pct) => {
+            if (typeof onProgress === 'function') {
+                try { onProgress(Math.max(0, Math.min(100, Math.round(pct)))); } catch { /* ignore */ }
+            }
+        };
+
+        const body = JSON.stringify({
+            secret: driveConfig.secret || '',
+            imageBase64: cleanB64,
+            mimeType: mimeType || 'image/jpeg',
+            shopName: shopName || '',
+            invoiceNo: invoiceNo || '',
+            docketNo: docketNo || ''
         });
 
-        const text = await res.text();
-        let data = null;
-        try {
-            data = JSON.parse(text);
-        } catch {
-            return { ok: false, error: 'Unexpected response from Apps Script. Check "Anyone" access.' };
-        }
-        if (!data || !data.ok || !data.fileUrl) {
-            return { ok: false, error: (data && data.error) || 'Drive upload failed.' };
-        }
-        return {
-            ok: true,
-            fileId: data.fileId || '',
-            fileUrl: data.fileUrl,
-            fileName: data.fileName || '',
-            folderUrl: data.folderUrl || ''
-        };
+        return new Promise((resolve) => {
+            let currentPct = 8;
+            let processingTimer = null;
+            let settled = false;
+
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                if (processingTimer) { clearInterval(processingTimer); processingTimer = null; }
+                resolve(result);
+            };
+
+            const bumpProcessing = () => {
+                if (processingTimer) return;
+                processingTimer = setInterval(() => {
+                    if (currentPct < 70) currentPct += 6;
+                    else if (currentPct < 88) currentPct += 4;
+                    else if (currentPct < 94) currentPct += 1;
+                    report(currentPct);
+                }, 420);
+            };
+
+            report(currentPct);
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', driveConfig.webAppUrl, true);
+            // Send as text/plain to avoid CORS preflight rejection by Google Apps Script
+            xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+            xhr.timeout = 45000;
+
+            xhr.upload.onprogress = (evt) => {
+                if (evt && evt.lengthComputable && evt.total > 0) {
+                    const mapped = 10 + (evt.loaded / evt.total) * 58; // 10% -> 68%
+                    if (mapped > currentPct) {
+                        currentPct = mapped;
+                        report(currentPct);
+                    }
+                    if (evt.loaded >= evt.total) bumpProcessing();
+                } else {
+                    bumpProcessing();
+                }
+            };
+            xhr.upload.onload = () => {
+                if (currentPct < 68) {
+                    currentPct = 68;
+                    report(currentPct);
+                }
+                bumpProcessing();
+            };
+
+            xhr.onload = () => {
+                if (processingTimer) { clearInterval(processingTimer); processingTimer = null; }
+                let data = null;
+                try {
+                    data = JSON.parse(xhr.responseText || '');
+                } catch {
+                    finish({ ok: false, error: 'Unexpected response from Apps Script. Check "Anyone" access.' });
+                    return;
+                }
+                if (!data || !data.ok || !data.fileUrl) {
+                    finish({ ok: false, error: (data && data.error) || 'Drive upload failed.' });
+                    return;
+                }
+                report(100);
+                finish({
+                    ok: true,
+                    fileId: data.fileId || '',
+                    fileUrl: data.fileUrl,
+                    fileName: data.fileName || '',
+                    folderUrl: data.folderUrl || ''
+                });
+            };
+            xhr.onerror = () => finish({ ok: false, error: 'Network error while uploading to Google Drive.' });
+            xhr.ontimeout = () => finish({ ok: false, error: 'Google Drive upload timed out. Tap Retry.' });
+
+            try {
+                xhr.send(body);
+                // Fallback timer in case browser suppresses upload.onprogress on small payloads
+                setTimeout(() => { if (!settled && currentPct < 45) bumpProcessing(); }, 300);
+            } catch (err) {
+                finish({ ok: false, error: String(err?.message || err) });
+            }
+        });
     }
 
     async function openDriveSetupModal() {

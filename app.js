@@ -6376,10 +6376,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                         <button type="button" class="btn-unlink-docket" data-id="${escapeHtmlAttr(row.id)}" title="Unlink tracking">×</button>
                                     </div>
                                 </div>
-                                ${(row.docketBoxes || row.docketWeightKg || row.docketDriveUrl)
+                                ${(row.docketBoxes || row.docketWeightKg || row.docketDriveUrl || (window.__wmsCardUploadProgress && window.__wmsCardUploadProgress.has(String(row.id))))
                                     ? `<div class="docket-card-metrics font-mono">
                                         <span>${row.docketBoxes ? `${escapeHtml(String(row.docketBoxes))} Boxes` : ''}${row.docketBoxes && row.docketWeightKg ? ' · ' : ''}${row.docketWeightKg ? `${escapeHtml(String(row.docketWeightKg))} kg` : ''}</span>
-                                        ${/^https:\/\/drive\.google\.com\//i.test(row.docketDriveUrl || '') ? `<a class="btn-view-docket-photo" href="${escapeHtmlAttr(row.docketDriveUrl)}" target="_blank" rel="noopener">View Photo ↗</a>` : ''}
+                                        <span class="docket-upload-slot" data-docket-upload-slot="${escapeHtmlAttr(row.id)}">${(window.__wmsRenderUploadSlot && window.__wmsRenderUploadSlot(row.id)) || (/^https:\/\/drive\.google\.com\//i.test(row.docketDriveUrl || '') ? `<a class="btn-view-docket-photo" href="${escapeHtmlAttr(row.docketDriveUrl)}" target="_blank" rel="noopener">View Photo ↗</a>` : '')}</span>
                                        </div>`
                                     : ''}
                                </div>`

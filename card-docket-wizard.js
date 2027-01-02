@@ -490,6 +490,111 @@
         await goToStep(1);
     }
 
+    const RING_RADIUS = 10;
+    const RING_CIRC = 2 * Math.PI * RING_RADIUS;
+    const cardUploads = new Map(); // logId -> { pct, state: 'uploading'|'done'|'error', msg, payload, meta }
+    window.__wmsCardUploadProgress = cardUploads;
+
+    function buildProgressRingSvg(pct) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+        const offset = RING_CIRC * (1 - clamped / 100);
+        return (
+            `<svg class="card-up-ring" viewBox="0 0 24 24" aria-hidden="true">` +
+            `<circle class="card-up-ring-bg" cx="12" cy="12" r="${RING_RADIUS}"/>` +
+            `<circle class="card-up-ring-fg" cx="12" cy="12" r="${RING_RADIUS}" stroke-dasharray="${RING_CIRC.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>` +
+            `</svg>`
+        );
+    }
+
+    function renderUploadSlotHtml(logId) {
+        const entry = cardUploads.get(String(logId));
+        if (!entry) return '';
+        if (entry.state === 'done') {
+            return `<span class="card-up-pill done">${buildProgressRingSvg(100)}<span>100% Saved</span></span>`;
+        }
+        if (entry.state === 'error') {
+            return (
+                `<span class="card-up-pill error" title="${esc(entry.msg || 'Upload failed')}">Upload failed</span>` +
+                `<button type="button" class="btn-retry-docket-upload" data-retry-docket-upload="${esc(String(logId))}">Retry</button>`
+            );
+        }
+        return `<span class="card-up-pill">${buildProgressRingSvg(entry.pct)}<span>${Math.round(entry.pct)}%</span></span>`;
+    }
+    window.__wmsRenderUploadSlot = renderUploadSlotHtml;
+
+    function paintUploadSlot(logId) {
+        const slots = document.querySelectorAll(`[data-docket-upload-slot="${CSS.escape ? CSS.escape(String(logId)) : String(logId)}"]`);
+        if (!slots.length) return;
+        const html = renderUploadSlotHtml(logId);
+        slots.forEach((slot) => {
+            if (html) {
+                slot.innerHTML = html;
+            } else {
+                const disp = bridge()?.getOutboundSummaries().find((d) => String(d.id) === String(logId));
+                if (disp && /^https:\/\/drive\.google\.com\//i.test(disp.docketDriveUrl || '')) {
+                    slot.innerHTML = `<a class="btn-view-docket-photo" href="${esc(disp.docketDriveUrl)}" target="_blank" rel="noopener">View Photo ↗</a>`;
+                } else {
+                    slot.innerHTML = '';
+                }
+            }
+        });
+    }
+
+    async function runBackgroundCardUpload(logId, payload, meta) {
+        const key = String(logId);
+        cardUploads.set(key, { pct: 8, state: 'uploading', msg: '', payload, meta });
+        paintUploadSlot(key);
+
+        try {
+            const up = await window.__wmsDriveUpload.uploadDocketPhoto({
+                base64: payload.base64,
+                mimeType: payload.mimeType || 'image/jpeg',
+                shopName: meta.shopName,
+                invoiceNo: meta.invoiceNo,
+                docketNo: meta.docketNo,
+                onProgress: (pct) => {
+                    const cur = cardUploads.get(key);
+                    if (!cur || cur.state !== 'uploading') return;
+                    cur.pct = pct;
+                    paintUploadSlot(key);
+                }
+            });
+
+            if (up && up.ok && up.fileUrl) {
+                const b = bridge();
+                const latest = b ? b.getOutboundSummaries().find((d) => String(d.id) === key) : null;
+                if (b && latest) {
+                    b.attachDocket(key, {
+                        courierName: latest.docketCourier || meta.courierName || 'XPRESSBEES',
+                        docketNo: latest.docketNo || meta.docketNo,
+                        docketBoxes: latest.docketBoxes ?? meta.docketBoxes,
+                        docketWeightKg: latest.docketWeightKg ?? meta.docketWeightKg,
+                        docketMatchedAt: Date.now(),
+                        docketMatchMode: 'scan',
+                        docketDriveUrl: up.fileUrl,
+                        docketDriveFileId: up.fileId || ''
+                    });
+                }
+                cardUploads.set(key, { pct: 100, state: 'done', msg: '', payload: null, meta });
+                paintUploadSlot(key);
+                setTimeout(() => {
+                    const cur = cardUploads.get(key);
+                    if (cur && cur.state === 'done') {
+                        cardUploads.delete(key);
+                        paintUploadSlot(key);
+                    }
+                }, 1800);
+            } else {
+                const errMsg = (up && up.error) || 'Drive upload failed.';
+                cardUploads.set(key, { pct: 0, state: 'error', msg: errMsg, payload, meta });
+                paintUploadSlot(key);
+            }
+        } catch (err) {
+            cardUploads.set(key, { pct: 0, state: 'error', msg: String(err?.message || err), payload, meta });
+            paintUploadSlot(key);
+        }
+    }
+
     async function saveAndFinish() {
         if (!activeDispatch) return;
         const wtVal = parseFloat(wizardState.weightKg || document.getElementById('cdwWeightInput')?.value || '');
@@ -501,51 +606,60 @@
         }
         wizardState.weightKg = String(wtVal);
 
-        const saveBtn = document.getElementById('cdwSaveBtn');
-        const origLabel = saveBtn ? saveBtn.textContent : '✓ Save & Close';
-        let driveUrl = activeDispatch.docketDriveUrl || '';
-        let driveFileId = activeDispatch.docketDriveFileId || '';
+        const dispSnap = { ...activeDispatch };
+        const boxesVal = parseInt(wizardState.boxCount, 10) || null;
+        const courierName = wizardState.courierName || 'XPRESSBEES';
+        const docketNo = wizardState.docketNo;
+        const hasNewPhoto = Boolean(wizardState.photoBase64 && window.__wmsDriveUpload && window.__wmsDriveUpload.isConfigured());
+        const photoPayload = hasNewPhoto
+            ? { base64: wizardState.photoBase64, mimeType: wizardState.photoMime || 'image/jpeg' }
+            : null;
 
-        if (wizardState.photoBase64 && window.__wmsDriveUpload && window.__wmsDriveUpload.isConfigured()) {
-            if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Uploading photo to Drive...'; }
-            try {
-                const up = await window.__wmsDriveUpload.uploadDocketPhoto({
-                    base64: wizardState.photoBase64,
-                    mimeType: wizardState.photoMime || 'image/jpeg',
-                    shopName: activeDispatch.shopName,
-                    invoiceNo: activeDispatch.invoiceNo,
-                    docketNo: wizardState.docketNo
-                });
-                if (up && up.ok && up.fileUrl) {
-                    driveUrl = up.fileUrl;
-                    driveFileId = up.fileId || '';
-                } else if (up && up.error) {
-                    alert(`Tracking saved, but Drive upload failed: ${up.error}`);
+        // Pre-seed progress state BEFORE attachDocket re-renders the card so ring shows immediately!
+        if (hasNewPhoto) {
+            cardUploads.set(String(dispSnap.id), {
+                pct: 8,
+                state: 'uploading',
+                msg: '',
+                payload: photoPayload,
+                meta: {
+                    shopName: dispSnap.shopName,
+                    invoiceNo: dispSnap.invoiceNo,
+                    docketNo,
+                    courierName,
+                    docketBoxes: boxesVal,
+                    docketWeightKg: wtVal
                 }
-            } catch (err) {
-                alert(`Tracking saved, but Drive upload failed: ${String(err?.message || err)}`);
-            } finally {
-                if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = origLabel; }
-            }
+            });
         }
 
-        const boxesVal = parseInt(wizardState.boxCount, 10) || null;
         const b = bridge();
-        const ok = b && b.attachDocket(activeDispatch.id, {
-            courierName: wizardState.courierName || 'XPRESSBEES',
-            docketNo: wizardState.docketNo,
+        const ok = b && b.attachDocket(dispSnap.id, {
+            courierName,
+            docketNo,
             docketBoxes: boxesVal,
             docketWeightKg: wtVal,
             docketMatchedAt: Date.now(),
             docketMatchMode: 'scan',
-            docketDriveUrl: driveUrl,
-            docketDriveFileId: driveFileId
+            docketDriveUrl: dispSnap.docketDriveUrl || '',
+            docketDriveFileId: dispSnap.docketDriveFileId || ''
         });
 
         if (ok) {
             playBeep();
             await closeWizard();
+            if (hasNewPhoto && photoPayload) {
+                runBackgroundCardUpload(dispSnap.id, photoPayload, {
+                    shopName: dispSnap.shopName,
+                    invoiceNo: dispSnap.invoiceNo,
+                    docketNo,
+                    courierName,
+                    docketBoxes: boxesVal,
+                    docketWeightKg: wtVal
+                });
+            }
         } else {
+            if (hasNewPhoto) cardUploads.delete(String(dispSnap.id));
             alert('Could not save tracking details to this dispatch card.');
         }
     }
@@ -709,6 +823,18 @@
         // Backdrop click closes & releases camera
         modal.addEventListener('click', (e) => {
             if (e.target === modal) closeWizard();
+        });
+
+        // Delegated Retry button for failed background card Drive uploads
+        document.addEventListener('click', (e) => {
+            const retryBtn = e.target.closest('[data-retry-docket-upload]');
+            if (!retryBtn) return;
+            e.stopPropagation();
+            const key = String(retryBtn.dataset.retryDocketUpload || '');
+            const entry = cardUploads.get(key);
+            if (entry && entry.payload && entry.meta) {
+                runBackgroundCardUpload(key, entry.payload, entry.meta);
+            }
         });
     }
 
