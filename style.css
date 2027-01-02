@@ -2563,25 +2563,40 @@ html, body, .app-container, .main-panel {
 
 .cdw-reader-wrap {
     width: 100%;
-    border-radius: 14px;
+    height: 128px;
+    min-height: 128px;
+    max-height: 128px;
+    border-radius: 12px;
     overflow: hidden;
     border: 1px solid var(--border-color);
     background: #0d0d0c;
-    min-height: 210px;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
 }
-#cdwBarcodeReader { width: 100%; position: relative; }
-#cdwBarcodeReader video { width: 100% !important; height: auto !important; display: block; }
-#cdwLiveVideo { width: 100% !important; height: 224px !important; object-fit: cover !important; display: block; }
+#cdwBarcodeReader {
+    width: 100%;
+    height: 128px;
+    position: relative;
+    overflow: hidden;
+}
+#cdwBarcodeReader video,
+#cdwBarcodeReader #cdwLiveVideo {
+    width: 100% !important;
+    height: 128px !important;
+    max-height: 128px !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    display: block;
+}
 .cdw-scan-guide {
     position: absolute;
-    inset: 22% 10%;
-    border: 2px solid rgba(255, 255, 255, 0.72);
-    border-radius: 10px;
+    inset: 18% 8%;
+    border: 2px solid rgba(255, 255, 255, 0.82);
+    border-radius: 8px;
     pointer-events: none;
-    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.34);
     display: flex;
     align-items: center;
 }
@@ -2589,8 +2604,8 @@ html, body, .app-container, .main-panel {
     display: block;
     width: 100%;
     height: 2px;
-    background: rgba(239, 68, 68, 0.85);
-    box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+    background: rgba(239, 68, 68, 0.9);
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
 }
 .cdw-cam-tools { display: flex; gap: 8px; }
 .cdw-cam-tools > button { flex: 1; min-height: 36px; font-size: 0.76rem; }

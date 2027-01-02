@@ -385,7 +385,7 @@
                 fps: 15,
                 qrbox: (w, h) => ({
                     width: Math.max(190, Math.floor(w * 0.84)),
-                    height: Math.max(100, Math.floor(Math.min(h * 0.48, 200)))
+                    height: Math.max(58, Math.floor(Math.min(h * 0.62, 86)))
                 })
             },
             (decodedText) => handleDecodedBarcode(decodedText),
